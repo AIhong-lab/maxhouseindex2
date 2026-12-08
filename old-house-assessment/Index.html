@@ -2,6 +2,7 @@
 <!-- 檔名：Index.html -->
 <!-- v1 — 老屋簡易評估問卷頁：一次一題，手機優先，送出後由 Code.gs 的 submitForm() 寫進試算表 -->
 <!-- v1.2 — 新增：「房子在哪個縣市？」後面加一題選填的地址（k: 'address'，最多 100 字） -->
+<!-- v1.3 — 個資同意文字加上房屋地址；完成頁加「加入包租翁 LINE」按鈕（新分頁開啟） -->
 <html lang="zh-Hant">
 <head>
 <base target="_top">
@@ -40,6 +41,13 @@
   .back { background: #eef1ee; color: #1b1f1c; }
   .next { background: #1f6f5c; color: #fff; font-weight: 700; }
   .next:disabled { opacity: .4; cursor: default; }
+  /* 完成頁的 LINE 按鈕：樣式和主要按鈕（.next）一致 */
+  .line {
+    display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px;
+    margin: 20px 0 0; padding: 12px 16px; font: inherit; font-weight: 700; text-decoration: none;
+    background: #1f6f5c; color: #fff; border-radius: 12px;
+  }
+  .line:focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -57,7 +65,7 @@
 (function () {
   // ===== 題目設定：要改題目或選項改這裡。k 是欄位名稱，要和 Code.gs 的 FIELD_KEYS 一樣 =====
   // 文字題可以用 max 指定最多幾個字（沒寫就是 30）
-  var CONSENT_TEXT = '我同意包租翁為了回覆這次評估、安排諮詢和後續聯繫，使用我填的稱呼、電話和 LINE ID。我隨時可以請你們停止聯繫或刪除資料。';
+  var CONSENT_TEXT = '我同意包租翁為了回覆這次評估、安排諮詢和後續聯繫，使用我填的稱呼、電話、LINE ID 和房屋地址。我隨時可以請你們停止聯繫或刪除資料。';
   var Q = [
     { k: 'city', t: '房子在哪個縣市？', o: ['台北市', '新北市', '基隆市', '桃園市'], other: '其他縣市' },
     { k: 'address', t: '房子的地址（選填，可以只寫到路段）', text: true, opt: true, max: 100, ph: '例：樹林區中山路一段' },
@@ -74,6 +82,7 @@
     { k: 'time', t: '什麼時候比較方便？', multi: true, o: ['平日上午', '平日下午', '平日晚上', '週末', '都可以'] },
     { k: 'consent', t: '最後，請確認個資同意', consent: true }
   ];
+  var LINE_URL = 'https://line.me/R/ti/p/@kev7865s'; // 完成頁「加入包租翁 LINE」按鈕的連結
   var TOTAL = Q.length - 1; // 題數不含個資同意那一頁
   // 和 Code.gs 的 isValidPhone_ 同一套規則：開頭 0，只能有數字、空白、減號，數字共 9～10 碼
   function isValidPhone(v) {
@@ -212,6 +221,10 @@
       el('div', 'q', '收到了，謝謝您！');
       el('p', '', '我們會依您選的方式和時段，跟您約時間聊聊房子的狀況。');
       el('p', 'hint', '可以關掉這個頁面了。');
+      var line = el('a', 'line', '加入包租翁 LINE');
+      line.href = LINE_URL;
+      line.target = '_blank'; // 用新分頁開，問卷頁留著
+      line.rel = 'noopener';
       next.style.visibility = 'hidden';
       return;
     }
