@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<!-- 檔名：Index.html -->
+<!-- v1 — 老屋簡易評估問卷頁：一次一題，手機優先，送出後由 Code.gs 的 submitForm() 寫進試算表 -->
+<!-- v1.2 — 新增：「房子在哪個縣市？」後面加一題選填的地址（k: 'address'，最多 100 字） -->
+<html lang="zh-Hant">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<!-- v1.1 修正：補上 viewport（doGet 也會加，這裡再寫一次，直接開檔預覽時手機版面才正確） -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 17px/1.55 system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    background: #eef1ee; color: #1b1f1c;
+    display: flex; justify-content: center;
+  }
+  .app { width: 100%; max-width: 480px; min-height: 100%; background: #fff; display: flex; flex-direction: column; }
+  .head { background: #1f6f5c; color: #fff; padding: 14px 18px; font-weight: 700; font-size: 18px; }
+  .bar { height: 6px; background: #dfe5df; }
+  .bar i { display: block; height: 100%; width: 0; background: #1f6f5c; transition: width .2s; }
+  .body { flex: 1; padding: 22px 18px 12px; }
+  .step { color: #566058; font-size: 15px; }
+  .q { font-size: 23px; font-weight: 700; line-height: 1.3; margin: 4px 0 16px; }
+  .opt {
+    display: block; width: 100%; min-height: 52px; margin: 0 0 10px; padding: 12px 16px;
+    text-align: left; font: inherit; color: inherit; background: #fff;
+    border: 2px solid #cbd3cc; border-radius: 12px; cursor: pointer;
+  }
+  .opt.on { border-color: #1f6f5c; background: #e6f3ee; font-weight: 700; }
+  .opt:focus-visible, .txt:focus-visible, .foot button:focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
+  .txt { width: 100%; min-height: 52px; padding: 12px 14px; font: inherit; border: 2px solid #cbd3cc; border-radius: 12px; }
+  .hint { color: #566058; font-size: 15px; margin: 8px 0 0; }
+  .err { color: #b3261e; font-size: 15px; margin: 10px 0 0; min-height: 1.5em; }
+  .consent { display: flex; gap: 12px; align-items: flex-start; }
+  .consent input { width: 26px; height: 26px; flex: none; margin-top: 2px; }
+  .foot { display: flex; gap: 10px; padding: 12px 18px 18px; border-top: 1px solid #dfe5df; position: sticky; bottom: 0; background: #fff; }
+  .foot button { flex: 1; min-height: 52px; font: inherit; border: 0; border-radius: 12px; cursor: pointer; }
+  .back { background: #eef1ee; color: #1b1f1c; }
+  .next { background: #1f6f5c; color: #fff; font-weight: 700; }
+  .next:disabled { opacity: .4; cursor: default; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="head">包租翁｜老屋簡易評估</div>
+  <div class="bar"><i id="prog"></i></div>
+  <div class="body" id="body"></div>
+  <div class="foot">
+    <button type="button" class="back" id="back">上一題</button>
+    <button type="button" class="next" id="next">開始</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  // ===== 題目設定：要改題目或選項改這裡。k 是欄位名稱，要和 Code.gs 的 FIELD_KEYS 一樣 =====
+  // 文字題可以用 max 指定最多幾個字（沒寫就是 30）
+  var CONSENT_TEXT = '我同意包租翁為了回覆這次評估、安排諮詢和後續聯繫，使用我填的稱呼、電話和 LINE ID。我隨時可以請你們停止聯繫或刪除資料。';
+  var Q = [
+    { k: 'city', t: '房子在哪個縣市？', o: ['台北市', '新北市', '基隆市', '桃園市'], other: '其他縣市' },
+    { k: 'address', t: '房子的地址（選填，可以只寫到路段）', text: true, opt: true, max: 100, ph: '例：樹林區中山路一段' },
+    { k: 'age', t: '屋齡大約多久？', o: ['未滿 20 年', '20～29 年', '30～39 年', '40 年以上', '不確定'] },
+    { k: 'type', t: '是哪一種房子？', o: ['公寓（沒電梯）', '華廈或大樓（有電梯）', '透天'], other: '其他' },
+    { k: 'size', t: '大約幾坪？', o: ['20 坪以下', '21～30 坪', '31～40 坪', '41～50 坪', '51 坪以上', '不確定'], opt: true },
+    { k: 'use', t: '房子現在怎麼使用？', o: ['自己或家人住', '整層出租中', '分租中', '空著沒用'], other: '其他' },
+    { k: 'want', t: '您最想了解什麼？', multi: true, o: ['整理後繼續自住', '出租，增加收入', '能不能合法隔套', '老宅延壽等修繕補助', '空屋怎麼處理', '還不確定，想先聽建議'] },
+    { k: 'relation', t: '您和這間房子的關係？', o: ['屋主本人', '屋主家人', '受屋主委託'], other: '其他' },
+    { k: 'name', t: '怎麼稱呼您？', text: true, ph: '例如：王先生、陳小姐' },
+    { k: 'phone', t: '聯絡電話', text: true, tel: true, ph: '例如：0912345678' },
+    { k: 'lineId', t: 'LINE ID', text: true, opt: true, ph: '方便用 LINE 聯絡的話可以留', hint: '不留也沒關係，按「下一題」就好。' },
+    { k: 'talk', t: '想怎麼聊？', multi: true, o: ['電話', 'LINE', '線上視訊', '見面聊'] },
+    { k: 'time', t: '什麼時候比較方便？', multi: true, o: ['平日上午', '平日下午', '平日晚上', '週末', '都可以'] },
+    { k: 'consent', t: '最後，請確認個資同意', consent: true }
+  ];
+  var TOTAL = Q.length - 1; // 題數不含個資同意那一頁
+  // 和 Code.gs 的 isValidPhone_ 同一套規則：開頭 0，只能有數字、空白、減號，數字共 9～10 碼
+  function isValidPhone(v) {
+    var s = String(v || '').trim();
+    if (!/^0[0-9\-\s]*$/.test(s)) return false;
+    var n = s.replace(/\D/g, '').length;
+    return n >= 9 && n <= 10;
+  }
+
+  var A = {}; // 目前的答案
+  var i = -1; // -1 是開頭說明，Q.length 是完成頁
+  var sending = false;
+
+  var body = document.getElementById('body');
+  var next = document.getElementById('next');
+  var back = document.getElementById('back');
+  var prog = document.getElementById('prog');
+
+  // 建立一個元素並放進畫面。文字一律用 textContent，不會把使用者輸入當成 HTML
+  function el(tag, cls, text, parent) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text) e.textContent = text;
+    (parent || body).appendChild(e);
+    return e;
+  }
+
+  // 這一題填好了沒
+  function valid(q) {
+    if (!q) return true;
+    if (q.consent) return A.consent === true;
+    if (q.text) {
+      var v = String(A[q.k] || '').trim();
+      if (!v) return !!q.opt;
+      return q.tel ? isValidPhone(v) : true;
+    }
+    if (q.multi) return (A[q.k] || []).length > 0;
+    if (!A[q.k]) return !!q.opt;
+    if (q.other && A[q.k] === q.other) return String(A[q.k + '_other'] || '').trim() !== '';
+    return true;
+  }
+
+  // 把答案整理成後端要的格式：複選用頓號接起來，「其他」帶上自己填的字
+  function payload() {
+    var out = { consent: A.consent === true };
+    Q.forEach(function (q) {
+      if (q.consent) return;
+      var v = A[q.k];
+      if (q.multi) v = (v || []).join('、');
+      else if (q.other && v === q.other) v = q.other + '：' + String(A[q.k + '_other'] || '').trim();
+      out[q.k] = String(v || '').trim();
+    });
+    return out;
+  }
+
+  function goNext() {
+    if (sending) return;
+    if (i >= Q.length) return;
+    if (i >= 0 && !valid(Q[i])) return;
+    if (i === Q.length - 1) { submit(); return; }
+    i++;
+    render();
+  }
+
+  function submit() {
+    sending = true;
+    next.disabled = true;
+    back.disabled = true;
+    next.textContent = '送出中…';
+    var err = document.getElementById('err');
+    if (err) err.textContent = '';
+
+    function done() {
+      sending = false;
+      back.disabled = false;
+      i = Q.length;
+      render();
+    }
+    function fail(e) {
+      sending = false;
+      back.disabled = false;
+      next.disabled = false;
+      next.textContent = '再送一次';
+      var msg = (e && e.message) ? e.message : '送出失敗，請檢查網路後再試一次。';
+      var box = document.getElementById('err');
+      if (box) box.textContent = msg.replace(/^Error:\s*/, '');
+    }
+
+    if (window.google && google.script && google.script.run) {
+      google.script.run.withSuccessHandler(done).withFailureHandler(fail).submitForm(payload());
+    } else {
+      // v1.1 修正：不是在 Apps Script 裡開啟時，不再假裝送出成功，避免資料沒存卻顯示「收到了」
+      fail(new Error('目前無法送出，請稍後再試，或直接跟現場工作人員說。'));
+    }
+  }
+
+  function optionButton(q, label) {
+    var chosen = q.multi ? (A[q.k] || []).indexOf(label) >= 0 : A[q.k] === label;
+    var b = el('button', 'opt' + (chosen ? ' on' : ''), label);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', chosen ? 'true' : 'false');
+    b.onclick = function () {
+      if (q.multi) {
+        var arr = A[q.k] || (A[q.k] = []);
+        var at = arr.indexOf(label);
+        if (at >= 0) arr.splice(at, 1); else arr.push(label);
+        render();
+      } else {
+        A[q.k] = label;
+        render();
+        // 單選題選完自動跳下一題；選「其他」要先填字，所以不跳
+        // 記住現在是第幾題，避免使用者同時按了「下一題」而連跳兩題
+        var at = i;
+        if (!(q.other && label === q.other)) setTimeout(function () { if (i === at) goNext(); }, 180);
+      }
+    };
+  }
+
+  function render() {
+    body.textContent = '';
+    var shown = Math.max(0, Math.min(i, Q.length));
+    prog.style.width = (shown / Q.length * 100) + '%';
+    back.style.visibility = (i > 0 && i < Q.length) ? 'visible' : 'hidden';
+
+    if (i < 0) {
+      el('div', 'q', '謝謝您來聽老屋創收講座！');
+      el('p', '', '先簡單告訴我們房子的狀況，我們再跟您約時間聊。');
+      el('p', 'hint', '共 ' + TOTAL + ' 題，大部分用點的就好，不確定的選「不確定」。');
+      next.textContent = '開始';
+      next.disabled = false;
+      next.style.visibility = 'visible';
+      return;
+    }
+
+    if (i >= Q.length) {
+      el('div', 'q', '收到了，謝謝您！');
+      el('p', '', '我們會依您選的方式和時段，跟您約時間聊聊房子的狀況。');
+      el('p', 'hint', '可以關掉這個頁面了。');
+      next.style.visibility = 'hidden';
+      return;
+    }
+
+    var q = Q[i];
+    var label = q.consent ? '送出前' : '第 ' + (i + 1) + ' / ' + TOTAL + ' 題';
+    if (q.multi) label += '（可以選很多個）';
+    if (q.opt) label += '（可以跳過）';
+    el('div', 'step', label);
+    el('div', 'q', q.t);
+
+    if (q.o) {
+      q.o.forEach(function (o) { optionButton(q, o); });
+      if (q.other) {
+        optionButton(q, q.other);
+        if (A[q.k] === q.other) {
+          var ot = el('input', 'txt');
+          ot.type = 'text';
+          ot.maxLength = 30;
+          ot.placeholder = '請填寫';
+          ot.setAttribute('aria-label', q.t + ' ' + q.other);
+          ot.value = A[q.k + '_other'] || '';
+          ot.oninput = function () { A[q.k + '_other'] = ot.value; next.disabled = !valid(q); };
+          ot.onkeydown = function (ev) { if (ev.key === 'Enter') goNext(); };
+          ot.focus();
+        }
+      }
+    }
+
+    if (q.text) {
+      var t = el('input', 'txt');
+      t.type = q.tel ? 'tel' : 'text';
+      t.maxLength = q.tel ? 14 : (q.max || 30);
+      t.placeholder = q.ph || '';
+      t.setAttribute('aria-label', q.t);
+      if (q.tel) t.setAttribute('inputmode', 'tel');
+      t.value = A[q.k] || '';
+      var terr = null;
+      t.oninput = function () {
+        A[q.k] = t.value;
+        next.disabled = !valid(q);
+        if (terr) terr.textContent = '';
+      };
+      t.onkeydown = function (ev) { if (ev.key === 'Enter') goNext(); };
+      if (q.hint) el('p', 'hint', q.hint);
+      if (q.tel) {
+        terr = el('p', 'err', '');
+        t.onblur = function () {
+          var v = String(A[q.k] || '').trim();
+          terr.textContent = (v && !isValidPhone(v)) ? '請填手機或市話號碼，例如 0912345678' : '';
+        };
+      }
+      t.focus();
+    }
+
+    if (q.consent) {
+      var lab = el('label', 'consent');
+      var c = el('input', '', '', lab);
+      c.type = 'checkbox';
+      c.checked = A.consent === true;
+      c.onchange = function () { A.consent = c.checked; next.disabled = !valid(q); };
+      el('span', '', CONSENT_TEXT, lab);
+      var e = el('p', 'err', '');
+      e.id = 'err';
+    }
+
+    next.style.visibility = 'visible';
+    next.textContent = q.consent ? '送出' : '下一題';
+    next.disabled = !valid(q);
+  }
+
+  next.onclick = goNext;
+  back.onclick = function () {
+    if (sending) return;
+    if (i > 0) { i--; render(); }
+  };
+  render();
+})();
+</script>
+</body>
+</html>
