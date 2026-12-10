@@ -25,7 +25,7 @@ var ADMIN_TOKEN_MIN = 16;
 // 查詢頁網址：LINE 自動回覆的訊息裡會附上。網站搬家時這裡要一起改。
 var QUERY_URL = 'https://aihong-lab.github.io/maxhouseindex2/pinggu/query.html';
 // 頻率限制（用 CacheService 計數，不是精確值，擋的是大量亂試）。
-var MAX_SUBMITS_PER_MINUTE = 30;      // 全站每分鐘最多新增幾筆問卷，超過回 busy
+var MAX_SUBMITS_PER_MINUTE = 60;      // 全站每分鐘最多新增幾筆問卷，超過回 busy
 
 
 // 查詢防亂試：案號是連號，知道別人電話的人可以從 100000 一路試上去。
@@ -46,7 +46,8 @@ var STATUS_LIST = ['新進', '想往下談', '已約看現場', '已看現場', 
 
 var LIMITS = {
   submissionId: 64, src: 50, intent: 10, consentVersion: 20,
-  city: 30, address: 100, age: 30, type: 30, size: 30, use: 60,
+  // city 和 type 要放得下「其他縣市：」「其他：」加 30 個字的補充說明。
+  city: 40, address: 100, age: 30, type: 40, size: 30, use: 60,
   want: 200, relation: 60, heard: 200, name: 60, phone: 20,
   lineId: 50, talk: 100, time: 100, notes: 500, nextContact: 20
 };
@@ -281,6 +282,8 @@ function checkFields_(d) {
   }
   if (String(d.address || '').trim() === '') return 'missing_address';
   if (String(d.address || '').length > LIMITS.address) return 'too_long_address';
+  // 和前端同一條規則：要寫到幾號（阿拉伯數字或國字都可以）。
+  if (!/[0-9０-９一二三四五六七八九十百]+\s*(之\s*[0-9０-９一二三四五六七八九十]+\s*)?號/.test(String(d.address))) return 'bad_address';
   if (String(d.name || '').trim() === '') return 'missing_name';
   if (String(d.name || '').length > LIMITS.name) return 'too_long_name';
   if (!isValidPhone_(d.phone)) return 'bad_phone';
@@ -605,6 +608,8 @@ function adminList_(d) {
       if (r.caseNo === search) return true;
       if (searchDigits.length >= 3 && normalizePhone_(r['電話']).indexOf(searchDigits) !== -1) return true;
       if (r['稱呼'].indexOf(search) !== -1) return true;
+      if (String(r['地址']).indexOf(search) !== -1) return true;
+      if (String(r['來源']) === search) return true;
       return false;
     });
   }

@@ -208,8 +208,8 @@
         <label for="f-filter" class="sr">狀態</label>
         <select id="f-filter"><option value="">全部狀態</option></select>
         <div class="grow">
-          <label for="search" class="sr">搜尋（案號、電話或稱呼）</label>
-          <input id="search" type="text" placeholder="搜尋案號、電話或稱呼" autocomplete="off">
+          <label for="search" class="sr">搜尋（案號、電話、稱呼、地址或來源）</label>
+          <input id="search" type="text" placeholder="搜尋案號、電話、稱呼、地址或來源" autocomplete="off">
           <button id="btn-search" type="button">搜尋</button>
         </div>
       </div>
@@ -358,6 +358,9 @@
     $('search').value = '';
     currentCase = '';
     allRows = [];
+    // 登出後連 LINE 設定和 Webhook 網址（裡面有驗證用的金鑰）也清掉。
+    ['webhook-url', 's-token', 's-liff'].forEach(function (id) { $(id).value = ''; });
+    ['settings-status', 'deploy-status', 'copy-ok'].forEach(function (id) { $(id).textContent = ''; });
     ['war-nums', 'war-todo', 'cal', 'cal-day', 'war-status', 'war-info'].forEach(function (id) { $(id).textContent = ''; });
   };
 
@@ -483,7 +486,8 @@
       r.status = want;
       sel.className = badgeClass(want).trim();
       if (currentCase === r.caseNo) $('f-status').value = want;
-      $('list-info').textContent = '案號 ' + r.caseNo + ' 已改成「' + want + '」。';
+      // 狀態變了，「今天要聯絡」的件數可能跟著變，重新讀一次列表。
+      loadList();
     }).catch(function () {
       sel.disabled = false;
       sel.value = r.status;
@@ -657,7 +661,7 @@
 
     var nums = $('war-nums');
     nums.textContent = '';
-    [[allRows.length, '全部案件'], [fresh.length, '近 7 天新進'], [open.length, '進行中'],
+    [[allRows.length, '全部案件'], [fresh.length, '近 7 天送出'], [open.length, '進行中'],
      [now.length, '今天要聯絡', now.length > 0], [late.length, '已過期沒聯絡', late.length > 0], [none.length, '還沒排聯絡']
     ].forEach(function (n) {
       var d = document.createElement('div');
@@ -792,7 +796,16 @@
       dl.className = 'kv';
       items.forEach(function (p) {
         var dt = document.createElement('dt'); dt.textContent = p[0];
-        var dd = document.createElement('dd'); dd.textContent = p[1];
+        var dd = document.createElement('dd');
+        if (p[0] === '電話' && /^[0-9]+$/.test(p[1])) {
+          // 手機上點電話就能直接撥。
+          var tel = document.createElement('a');
+          tel.href = 'tel:' + p[1];
+          tel.textContent = p[1];
+          dd.appendChild(tel);
+        } else {
+          dd.textContent = p[1];
+        }
         dl.appendChild(dt); dl.appendChild(dd);
       });
       info.appendChild(dl);

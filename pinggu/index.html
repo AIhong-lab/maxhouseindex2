@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
+    <meta name="robots" content="noindex" />
     <link rel="icon" href="data:," />
     <title>老屋簡易評估｜包租翁 MAX HOUSE</title>
     <style>
@@ -63,7 +64,7 @@
       h2.q-title{
         font-family:"Noto Serif TC", "Songti TC", "PMingLiU", serif; font-size:1.3rem; font-weight:700; line-height:1.45; margin:0 0 6px;
       }
-      .q-hint{color:var(--ink2); font-size:.92rem; margin:0 0 14px}
+      .q-hint{color:var(--ink2); font-size:1rem; margin:0 0 14px}
       .q-optional{display:inline-block; font-size:.78rem; font-weight:700; color:var(--brand);
         background:var(--brand-soft); border-radius:99px; padding:2px 10px; margin-left:8px; vertical-align:middle}
 
@@ -260,7 +261,7 @@
       /* ---------- 14 題（取自 repo 的 shared.js legacyDef） ---------- */
       var QUESTIONS = [
         { k: 'city', type: 'single', t: '房子在哪個縣市？', o: ['台北市', '新北市', '基隆市', '桃園市'], other: '其他縣市', otherRequired: true, max: 30 },
-        { k: 'address', type: 'text', t: '房子的完整地址', max: 100, ph: '例：樹林區中山路一段 3 號 2 樓', hint: '請寫到門牌號碼，有完整地址才能評估。' },
+        { k: 'address', type: 'text', t: '房子的完整地址', max: 100, ph: '例：樹林區中山路一段 3 號 2 樓', hint: '請寫到門牌號碼（幾號）。' },
         { k: 'age', type: 'single', t: '屋齡大約多久？', o: ['未滿 20 年', '20～29 年', '30～39 年', '40 年以上', '不確定'], max: 30 },
         { k: 'type', type: 'single', t: '是哪一種房子？', o: ['公寓（沒電梯）', '華廈或大樓（有電梯）', '透天'], other: '其他', otherRequired: true, max: 30 },
         { k: 'size', type: 'single', t: '大約幾坪？', o: ['20 坪以下', '21～30 坪', '31～40 坪', '41～50 坪', '51 坪以上', '不確定'], opt: true, max: 30 },
@@ -367,10 +368,11 @@
         }
         slot.appendChild(h);
 
-        if (q.hint) {
+        var hintText = q.hint || (q.type === 'multi' ? '可以選不只一個。' : '');
+        if (hintText) {
           var hint = document.createElement('p');
           hint.className = 'q-hint';
-          hint.textContent = q.hint;
+          hint.textContent = hintText;
           slot.appendChild(hint);
         }
 
@@ -404,7 +406,7 @@
             otherInput.className = 'text-input other-input';
             otherInput.id = 'other-input';
             otherInput.type = 'text';
-            otherInput.maxLength = 30;
+            otherInput.maxLength = otherMax(q);
             otherInput.placeholder = q.otherRequired
               ? '請補充說明（必填）'
               : '可以補充說明（選填）';
@@ -453,7 +455,7 @@
         answers[q.k] = opt;
         renderQuestion();
         if (!q.other || opt !== q.other) {
-          setTimeout(function () { if (QUESTIONS[current] === q) goNext(); }, 280);
+          setTimeout(function () { if (QUESTIONS[current] === q) goNext(); }, 500);
         } else {
           var oi = $('other-input');
           if (oi) oi.focus();
@@ -465,7 +467,13 @@
       }
       // 複選的答案用頓號分隔，所以補充文字裡的頓號換成逗號；補充最多 30 字。
       function otherClean(k) {
-        return String(otherText[k] || '').replace(/、/g, '，').trim().slice(0, 30);
+        var q = QUESTIONS.filter(function (x) { return x.k === k; })[0];
+        return String(otherText[k] || '').replace(/、/g, '，').trim().slice(0, q ? otherMax(q) : 30);
+      }
+      // 補充說明最多 30 字；單選題還要扣掉「其他：」這幾個字，整個答案才不會超過接收端的上限。
+      function otherMax(q) {
+        if (q.type !== 'single' || !q.other) return 30;
+        return Math.max(1, Math.min(30, (q.max || 60) - q.other.length - 1));
       }
       function finalAnswer(q) {
         var v = answers[q.k] || '';
@@ -488,6 +496,12 @@
         if (q.type === 'text' || q.type === 'tel') {
           var inp = $('text-input');
           if (inp) answers[q.k] = inp.value.trim();
+          // 電話：全形數字轉半形，括號和全形減號換掉，(02)2345-6789 這種寫法才不會被擋。
+          if (inp && q.k === 'phone') {
+            answers[q.k] = answers[q.k].replace(/[０-９]/g, function (ch) { return String.fromCharCode(ch.charCodeAt(0) - 65248); })
+              .replace(/[()（）]/g, ' ').replace(/[－—–]/g, '-').replace(/\s+/g, ' ').trim();
+            inp.value = answers[q.k];
+          }
         }
         if (q.type === 'multi') syncMulti(q);
         var v = finalAnswer(q);
@@ -495,7 +509,7 @@
         if (q.otherRequired && isOtherSelected(q) && !(otherText[q.k] || '').trim()) {
           return '您選了「' + q.other + '」，請在上面的欄位補充說明，才能繼續。';
         }
-        if (q.k === 'address' && (v.length < 6 || !/[0-9０-９一二三四五六七八九十百]+\s*(之\s*[0-9０-９一二三四五六七八九十]+\s*)?號/.test(v))) return '請填寫完整地址，要寫到幾號（例如：中山路一段 115 號 3 樓）。';
+        if (q.k === 'address' && (v.length < 4 || !/[0-9０-９一二三四五六七八九十百]+\s*(之\s*[0-9０-９一二三四五六七八九十]+\s*)?號/.test(v))) return '請填寫完整地址，要寫到幾號（例如：中山路一段 115 號 3 樓）。';
         if (q.k === 'phone' && v) {
           if (!/^0[0-9\s-]*$/.test(v)) return '電話只能填數字、空白和減號，並以 0 開頭（例如：0912345678 或 02-23456789）。';
           var digits = v.replace(/[^\d]/g, '');
@@ -585,7 +599,11 @@
           box.appendChild(strong);
           box.appendChild(document.createTextNode(' ' + (msg || '這次沒有送成功。')));
           box.appendChild(document.createElement('br'));
-          box.appendChild(document.createTextNode(rejected ? '請直接透過 LINE 跟我們聯絡：' : '您可以再送一次，或直接透過 LINE 跟我們聯絡：'));
+          box.appendChild(document.createTextNode(rejected ? '您可以按下面的「回去修改答案」檢查後再送一次，或直接透過 LINE 跟我們聯絡：' : '您可以再送一次，或直接透過 LINE 跟我們聯絡：'));
+          // 不管哪一種失敗都留一條路：可以回去改答案，也可以再送一次。
+          $('btn-edit').style.display = '';
+          $('btn-yes').disabled = false;
+          $('btn-no').disabled = false;
           var row = document.createElement('div');
           row.className = 'nav-row';
           var retry = document.createElement('button');
@@ -599,11 +617,26 @@
           line.target = '_blank';
           line.rel = 'noopener';
           line.textContent = '加入包租翁 LINE';
-          if (!rejected) row.appendChild(retry);
+          row.appendChild(retry);
           row.appendChild(line);
           box.appendChild(row);
           status.appendChild(box);
           box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        // 接收端退回時，把代碼換成看得懂的話；代碼留在最後，方便回報問題。
+        function rejectText(code) {
+          var c = code.replace(/[^A-Za-z0-9_]/g, '').slice(0, 30);
+          var names = { city: '縣市', address: '地址', age: '屋齡', type: '房屋類型', size: '坪數', use: '目前使用', want: '想了解',
+            relation: '和房子的關係', heard: '從哪裡知道', name: '稱呼', phone: '電話', lineId: 'LINE ID', talk: '想怎麼聊', time: '方便時段' };
+          var m = c.match(/^(?:bad|missing|too_long|bad_type)_([A-Za-z]+)$/);
+          var text;
+          if (c === 'too_fast') text = '填寫的時間太短，請稍等幾秒再送一次。';
+          else if (c === 'consent_required') text = '還沒有勾選同意，請回去勾選後再送。';
+          else if (m && names[m[1]]) {
+            text = '「' + names[m[1]] + '」這一題的內容' + (c.indexOf('too_long') === 0 ? '太長' : (c.indexOf('missing') === 0 ? '還沒填' : '格式不對')) + '，請回去修改後再送。';
+          } else text = '系統沒有收下這份資料。';
+          return text + '（代碼：' + c + '）';
         }
 
         function extractCaseNo(parsed) {
@@ -713,7 +746,7 @@
             done = true; finished = true;
             clearTimeout(timer);
             if (parsed && parsed.error && parsed.error !== 'busy' && parsed.error !== 'error') {
-              fail('系統沒有收下這份資料。（代碼：' + String(parsed.error).replace(/[^A-Za-z0-9_]/g, '').slice(0, 30) + '）', true);
+              fail(rejectText(String(parsed.error)), true);
             } else fail('這次沒有送成功。');
           }).catch(function () {
             if (done || finished) return;
