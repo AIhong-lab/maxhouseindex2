@@ -174,7 +174,7 @@
 
           <!-- 開場 -->
           <div class="step active" id="step-intro">
-            <h2 class="q-title">謝謝您來聽老屋創收講座！</h2>
+            <h2 class="q-title">歡迎填寫老屋簡易評估</h2>
             <p>先簡單告訴我們房子的狀況，填完會馬上看到一份簡易評估。</p>
             <p class="q-hint">共 14 題，大部分用點的就好，不確定的選「不確定」。</p>
             <div class="nav-row">
@@ -663,7 +663,7 @@
         var done = false;
         var timer = setTimeout(function () {
           if (!done) { done = true; fail('網路比較慢，這次沒有送成功。'); }
-        }, 15000);
+        }, 25000);
 
         fetch(CONFIG.APPS_SCRIPT_URL, {
           method: 'POST',
