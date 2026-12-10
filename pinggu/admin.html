@@ -72,6 +72,45 @@
   .kv dd { margin: 0; overflow-wrap: anywhere; }
   .track { background: #f5f7f5; border-radius: 10px; padding: 4px 16px 16px; position: sticky; top: 12px; }
 
+  /* 戰情 */
+  .war-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .war-top h2 { margin: 0; }
+  .war-top button { margin: 0; min-height: 38px; padding: 6px 14px; }
+  .nums { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+  .num { border: 1px solid #dfe5df; border-radius: 10px; padding: 10px 14px; }
+  .num b { display: block; font-size: 30px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .num span { color: #566058; font-size: 14px; }
+  .num.alert { border-color: #e2a9a4; background: #fdf3f2; }
+  .num.alert b { color: #b3261e; }
+  .war-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; margin-top: 8px; align-items: start; }
+  .todo-group { margin-top: 14px; }
+  .todo-group h3 { margin: 0 0 6px; display: flex; gap: 8px; align-items: baseline; }
+  .todo-group h3 small { font-weight: 400; color: #566058; }
+  .todo-group.alert h3 { color: #b3261e; }
+  .todo { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; width: 100%; text-align: left; margin: 0 0 6px; min-height: 0; padding: 8px 12px; background: #fff; color: inherit; font-weight: 400; border: 1px solid #dfe5df; border-radius: 10px; white-space: normal; }
+  button.more { margin: 0; min-height: 36px; padding: 4px 12px; font-size: 14px; }
+  .todo:hover { border-color: #1f6f5c; background: #f5f9f7; }
+  .todo .no { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .todo .when { margin-left: auto; font-variant-numeric: tabular-nums; color: #566058; font-size: 14px; }
+  .todo .note { flex-basis: 100%; color: #566058; font-size: 14px; }
+  .cal-head { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; }
+  .cal-head b { flex: 1; text-align: center; font-size: 17px; }
+  .cal-head button { margin: 0; min-height: 36px; padding: 4px 12px; }
+  .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .cal .wd { text-align: center; font-size: 13px; color: #566058; padding: 2px 0; }
+  .cal button { margin: 0; min-height: 58px; padding: 4px 2px; background: #f5f7f5; color: inherit; font-weight: 400; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; border: 2px solid transparent; }
+  .cal button.other { visibility: hidden; }
+  .cal button.today { border-color: #1f6f5c; font-weight: 700; }
+  .cal button.has { background: #dcefe7; }
+  .cal button.late { background: #fbe1df; }
+  .cal button.pick { outline: 3px solid #f0b429; }
+  .cal .cnt { font-size: 12px; font-weight: 700; color: #14503f; }
+  .cal button.late .cnt { color: #b3261e; }
+  #cal-day { margin-top: 12px; }
+  .statlist { width: auto; min-width: 260px; margin-top: 6px; }
+  .statlist td { padding: 4px 16px 4px 0; border: 0; }
+  .statlist td.n { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+
   .err { color: #b3261e; margin: 10px 0 0; }
   .ok { color: #1f6f5c; margin: 10px 0 0; }
   .hint { color: #566058; font-size: 14px; }
@@ -82,15 +121,20 @@
     .detail-grid { grid-template-columns: 1fr; }
     .track { position: static; order: -1; }
     .toolbar select { flex: 1; }
-    thead { display: none; }
-    table, tbody, tr.row, td { display: block; }
+    #panel-cases thead { display: none; }
+    .nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .war-grid { grid-template-columns: 1fr; }
+    .statlist, .statlist tbody { display: table; }
+    .statlist tr { display: table-row; }
+    .statlist td { display: table-cell; padding: 4px 16px 4px 0; }
+    #panel-cases table, #panel-cases tbody, #panel-cases tr.row, #panel-cases td { display: block; }
     tr.row { border-top: 1px solid #e6ebe6; padding: 10px 12px; }
     tbody tr.row:first-child { border-top: 0; }
-    td { border: 0; padding: 0; display: inline; }
-    td.no { font-size: 16px; margin-right: 8px; }
-    td.want { display: block; max-width: none; margin-top: 2px; }
+    #panel-cases td { border: 0; padding: 0; display: inline; }
+    #panel-cases td.no { font-size: 16px; margin-right: 8px; }
+    #panel-cases td.want { display: block; max-width: none; margin-top: 2px; }
     td[data-l]:not(:empty)::before { content: attr(data-l) "："; color: #8a938c; font-size: 13px; }
-    td.cell { display: inline-block; margin: 2px 12px 0 0; font-size: 14px; }
+    #panel-cases td.cell { display: inline-block; margin: 2px 12px 0 0; font-size: 14px; }
   }
 </style>
 </head>
@@ -110,12 +154,43 @@
 
   <div id="main" class="hidden">
     <div class="tabs">
-      <button type="button" class="on" id="tab-cases">案件追蹤</button>
+      <button type="button" class="on" id="tab-war">戰情</button>
+      <button type="button" id="tab-cases">案件追蹤</button>
       <button type="button" id="tab-line">LINE 設定</button>
       <button type="button" id="tab-deploy">部署資訊</button>
     </div>
 
-    <div class="card" id="panel-cases">
+    <div class="card" id="panel-war">
+      <div class="war-top">
+        <h2 id="war-date">戰情</h2>
+        <button type="button" class="ghost" id="btn-war-reload">重新整理</button>
+      </div>
+      <p class="hint" id="war-info"></p>
+      <p class="err" id="war-err"></p>
+      <div class="nums" id="war-nums"></div>
+      <div class="war-grid">
+        <div>
+          <h3>待辦事項</h3>
+          <p class="hint" style="margin:0">依「下次聯絡」日期和案件狀態自動整理，點一筆會跳到那個案件。</p>
+          <div id="war-todo"></div>
+        </div>
+        <div>
+          <h3>日曆（下次聯絡）</h3>
+          <div class="cal-head">
+            <button type="button" class="ghost" id="cal-prev" aria-label="上個月">‹</button>
+            <b id="cal-title"></b>
+            <button type="button" class="ghost" id="cal-next" aria-label="下個月">›</button>
+            <button type="button" class="ghost" id="cal-today">回本月</button>
+          </div>
+          <div class="cal" id="cal"></div>
+          <div id="cal-day"></div>
+          <h3>各狀態件數</h3>
+          <table class="statlist"><tbody id="war-status"></tbody></table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card hidden" id="panel-cases">
       <div class="toolbar">
         <div class="seg">
           <button type="button" class="on" id="view-all">全部案件</button>
@@ -201,6 +276,11 @@
   var currentCase = '';
   var totalRows = 0;
   var dueOnly = false;
+  var allRows = [];
+  var warToday = '';
+  var calMonth = '';
+  var calPick = '';
+  var warLoading = false;
 
   STATUS_LIST.forEach(function (s) {
     var o = document.createElement('option');
@@ -222,7 +302,7 @@
   }
   var BAD_RESPONSE = '伺服器回應異常，請確認 Apps Script 部署。';
   function showTab(name) {
-    ['cases', 'line', 'deploy'].forEach(function (n) {
+    ['war', 'cases', 'line', 'deploy'].forEach(function (n) {
       $('panel-' + n).classList.toggle('hidden', n !== name);
       $('tab-' + n).classList.toggle('on', n === name);
     });
@@ -244,6 +324,8 @@
       $('btn-logout').classList.remove('hidden');
       $('admin-token').value = '';
       loadSettings();
+      showTab('war');
+      loadWar();
       loadList();
     }).catch(function () {
       $('login-err').textContent = '登入失敗，請確認網路和網址。';
@@ -266,8 +348,11 @@
     $('f-next').value = '';
     $('search').value = '';
     currentCase = '';
+    allRows = [];
+    ['war-nums', 'war-todo', 'cal', 'cal-day', 'war-status', 'war-info'].forEach(function (id) { $(id).textContent = ''; });
   };
 
+  $('tab-war').onclick = function () { showTab('war'); loadWar(); };
   $('tab-cases').onclick = function () { showTab('cases'); };
   $('tab-line').onclick = function () { showTab('line'); loadSettings(); };
   $('tab-deploy').onclick = function () { showTab('deploy'); loadSettings(); };
@@ -370,6 +455,243 @@
   $('btn-prev').onclick = function () { if (page > 1) { page--; loadList(); } };
   $('btn-next').onclick = function () { page++; loadList(); };
   $('search').onkeydown = function (ev) { if (ev.key === 'Enter') { page = 1; loadList(); } };
+
+  // ===== 戰情：把全部案件讀回來，在這一頁整理成數字、待辦事項和日曆 =====
+  var DONE = ['完整立案', '暫不需要'];
+  var WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+  function isYmd(v) { return /^\d{4}-\d{2}-\d{2}$/.test(v || ''); }
+  function addDays(ymd, n) {
+    var t = new Date(ymd + 'T00:00:00Z');
+    t.setUTCDate(t.getUTCDate() + n);
+    return t.toISOString().slice(0, 10);
+  }
+  function weekday(ymd) { return WEEK[new Date(ymd + 'T00:00:00Z').getUTCDay()]; }
+  function shortDate(ymd) { return Number(ymd.slice(5, 7)) + '/' + Number(ymd.slice(8, 10)) + '（' + weekday(ymd) + '）'; }
+  function submittedYmd(r) {
+    var m = String(r.submittedAt || '').match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+    if (!m) return '';
+    return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
+  }
+  function isOpen(r) { return DONE.indexOf(r.status) === -1; }
+
+  function loadWar() {
+    if (warLoading) return;
+    warLoading = true;
+    $('war-err').textContent = '';
+    $('war-info').textContent = '讀取中…';
+    var got = [];
+    function next(p) {
+      return api({ action: 'admin_list', adminToken: token, page: p, pageSize: 50 }).then(function (json) {
+        if (json && json.error === 'bad_response') throw new Error('bad');
+        if (!json || json.ok !== true) throw new Error('no');
+        got = got.concat(json.rows);
+        warToday = json.today;
+        if (got.length < json.total && json.rows.length && p < 40) return next(p + 1);
+      });
+    }
+    next(1).then(function () {
+      warLoading = false;
+      allRows = got;
+      if (!calMonth) calMonth = warToday.slice(0, 7);
+      $('war-info').textContent = '';
+      renderWar();
+    }).catch(function () {
+      warLoading = false;
+      $('war-info').textContent = '';
+      $('war-err').textContent = '讀不到案件，請確認網路和登入狀態。';
+    });
+  }
+
+  function jumpTo(r) {
+    showTab('cases');
+    dueOnly = false;
+    $('view-all').classList.add('on');
+    $('view-due').classList.remove('on');
+    $('due-hint').style.display = 'none';
+    $('f-filter').value = '';
+    $('search').value = r.caseNo;
+    page = 1;
+    currentCase = r.caseNo;
+    loadList();
+    openDetail(r);
+  }
+
+  function todoItem(r, when) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'todo';
+    function span(cls, text) {
+      var e = document.createElement('span');
+      if (cls) e.className = cls;
+      e.textContent = text;
+      b.appendChild(e);
+    }
+    span('no', r.caseNo);
+    span('', r.name || '');
+    span('', r.phone || '');
+    span('badge' + badgeClass(r.status), r.status);
+    if (when) span('when', when);
+    if (r.notes) span('note', '備註：' + r.notes);
+    b.onclick = function () { jumpTo(r); };
+    return b;
+  }
+
+  function todoGroup(box, title, rows, whenOf, alert) {
+    if (!rows.length) return;
+    var g = document.createElement('div');
+    g.className = 'todo-group' + (alert ? ' alert' : '');
+    var h = document.createElement('h3');
+    h.textContent = title;
+    var sm = document.createElement('small');
+    sm.textContent = rows.length + ' 件';
+    h.appendChild(sm);
+    g.appendChild(h);
+    // 一組最多先顯示 8 件，其餘按「再顯示」才展開，畫面才不會太長。
+    var LIMIT = 8;
+    rows.slice(0, LIMIT).forEach(function (r) { g.appendChild(todoItem(r, whenOf(r))); });
+    if (rows.length > LIMIT) {
+      var more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'ghost more';
+      more.textContent = '再顯示 ' + (rows.length - LIMIT) + ' 件';
+      more.onclick = function () {
+        g.removeChild(more);
+        rows.slice(LIMIT).forEach(function (r) { g.appendChild(todoItem(r, whenOf(r))); });
+      };
+      g.appendChild(more);
+    }
+    box.appendChild(g);
+  }
+
+  function byNext(a, b) { return a.nextContact < b.nextContact ? -1 : (a.nextContact > b.nextContact ? 1 : 0); }
+
+  function renderWar() {
+    var today = warToday;
+    var open = allRows.filter(isOpen);
+    var late = open.filter(function (r) { return isYmd(r.nextContact) && r.nextContact < today; }).sort(byNext);
+    var now = open.filter(function (r) { return r.nextContact === today; });
+    // 還沒排聯絡的：選了「想往下談」的排前面。
+    var none = open.filter(function (r) { return !isYmd(r.nextContact); });
+    none = none.filter(function (r) { return r.intent === '想往下談'; })
+      .concat(none.filter(function (r) { return r.intent !== '想往下談'; }));
+    var week = open.filter(function (r) { return isYmd(r.nextContact) && r.nextContact > today && r.nextContact <= addDays(today, 7); }).sort(byNext);
+    var from = addDays(today, -6);
+    var fresh = allRows.filter(function (r) { var d = submittedYmd(r); return d && d >= from; });
+
+    $('war-date').textContent = '戰情　' + today.replace(/-/g, '/') + '（' + weekday(today) + '）';
+
+    var nums = $('war-nums');
+    nums.textContent = '';
+    [[allRows.length, '全部案件'], [fresh.length, '近 7 天新進'], [open.length, '進行中'],
+     [now.length, '今天要聯絡', now.length > 0], [late.length, '已過期沒聯絡', late.length > 0], [none.length, '還沒排聯絡']
+    ].forEach(function (n) {
+      var d = document.createElement('div');
+      d.className = 'num' + (n[2] ? ' alert' : '');
+      var b = document.createElement('b'); b.textContent = n[0];
+      var sp = document.createElement('span'); sp.textContent = n[1];
+      d.appendChild(b); d.appendChild(sp);
+      nums.appendChild(d);
+    });
+
+    var todo = $('war-todo');
+    todo.textContent = '';
+    todoGroup(todo, '已過期', late, function (r) { return '原訂 ' + shortDate(r.nextContact); }, true);
+    todoGroup(todo, '今天要聯絡', now, function () { return '今天'; }, true);
+    todoGroup(todo, '還沒排聯絡', none, function (r) { return '送出 ' + String(r.submittedAt || '').slice(5, 10); }, false);
+    todoGroup(todo, '未來 7 天', week, function (r) { return shortDate(r.nextContact); }, false);
+    if (!todo.firstChild) {
+      var p = document.createElement('p');
+      p.className = 'hint';
+      p.textContent = allRows.length ? '目前沒有待辦事項。' : '目前還沒有案件。';
+      todo.appendChild(p);
+    }
+
+    var st = $('war-status');
+    st.textContent = '';
+    STATUS_LIST.forEach(function (name) {
+      var n = allRows.filter(function (r) { return r.status === name; }).length;
+      var tr = document.createElement('tr');
+      var a = document.createElement('td');
+      var badge = document.createElement('span');
+      badge.className = 'badge' + badgeClass(name);
+      badge.textContent = name;
+      a.appendChild(badge);
+      var c = document.createElement('td'); c.className = 'n'; c.textContent = n + ' 件';
+      tr.appendChild(a); tr.appendChild(c);
+      st.appendChild(tr);
+    });
+
+    renderCal();
+  }
+
+  function renderCal() {
+    var today = warToday;
+    var y = Number(calMonth.slice(0, 4)), m = Number(calMonth.slice(5, 7));
+    $('cal-title').textContent = y + ' 年 ' + m + ' 月';
+    var byDay = {};
+    allRows.filter(isOpen).forEach(function (r) {
+      if (isYmd(r.nextContact)) (byDay[r.nextContact] = byDay[r.nextContact] || []).push(r);
+    });
+    var cal = $('cal');
+    cal.textContent = '';
+    WEEK.forEach(function (w) {
+      var d = document.createElement('div');
+      d.className = 'wd'; d.textContent = w;
+      cal.appendChild(d);
+    });
+    var first = new Date(Date.UTC(y, m - 1, 1));
+    var days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    for (var i = 0; i < first.getUTCDay(); i++) {
+      var blank = document.createElement('button');
+      blank.type = 'button'; blank.className = 'other'; blank.disabled = true; blank.tabIndex = -1;
+      cal.appendChild(blank);
+    }
+    for (var day = 1; day <= days; day++) {
+      (function (day) {
+        var ymd = calMonth + '-' + ('0' + day).slice(-2);
+        var list = byDay[ymd] || [];
+        var b = document.createElement('button');
+        b.type = 'button';
+        var cls = [];
+        if (ymd === today) cls.push('today');
+        if (list.length) cls.push(ymd < today ? 'late' : 'has');
+        if (ymd === calPick) cls.push('pick');
+        b.className = cls.join(' ');
+        var n = document.createElement('span'); n.textContent = day;
+        b.appendChild(n);
+        if (list.length) {
+          var c = document.createElement('span');
+          c.className = 'cnt'; c.textContent = list.length + ' 件';
+          b.appendChild(c);
+        }
+        b.setAttribute('aria-label', m + ' 月 ' + day + ' 日' + (list.length ? '，' + list.length + ' 件' : ''));
+        b.onclick = function () { calPick = ymd; renderCal(); };
+        cal.appendChild(b);
+      })(day);
+    }
+    var box = $('cal-day');
+    box.textContent = '';
+    if (calPick && calPick.slice(0, 7) === calMonth) {
+      var picked = byDay[calPick] || [];
+      var h = document.createElement('p');
+      h.className = 'hint';
+      h.style.margin = '0 0 6px';
+      h.textContent = shortDate(calPick) + (picked.length ? ' 要聯絡 ' + picked.length + ' 件：' : ' 沒有排聯絡。');
+      box.appendChild(h);
+      picked.forEach(function (r) { box.appendChild(todoItem(r, '')); });
+    }
+  }
+
+  function shiftMonth(n) {
+    var y = Number(calMonth.slice(0, 4)), m = Number(calMonth.slice(5, 7)) + n;
+    var t = new Date(Date.UTC(y, m - 1, 1));
+    calMonth = t.toISOString().slice(0, 7);
+    renderCal();
+  }
+  $('cal-prev').onclick = function () { shiftMonth(-1); };
+  $('cal-next').onclick = function () { shiftMonth(1); };
+  $('cal-today').onclick = function () { calMonth = warToday.slice(0, 7); calPick = warToday; renderCal(); };
+  $('btn-war-reload').onclick = function () { loadWar(); };
 
   function openDetail(r) {
     currentCase = r.caseNo;
