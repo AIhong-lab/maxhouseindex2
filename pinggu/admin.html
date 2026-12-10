@@ -122,7 +122,7 @@
   </div>
 </div>
 
-<script src="config.js"></script>
+<script src="config.js?v=2"></script>
 <script>
 (function () {
   'use strict';
@@ -147,8 +147,13 @@
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(data)
-    }).then(function (res) { return res.json(); });
+    }).then(function (res) {
+      return res.text();
+    }).then(function (text) {
+      try { return JSON.parse(text); } catch (e) { return { ok: false, error: 'bad_response' }; }
+    });
   }
+  var BAD_RESPONSE = '伺服器回應異常，請確認 Apps Script 部署。';
   function showTab(name) {
     ['cases', 'line', 'deploy'].forEach(function (n) {
       $('panel-' + n).classList.toggle('hidden', n !== name);
@@ -165,6 +170,7 @@
       $('login-err').textContent = 'Apps Script 網址不對，應該是 https://script.google.com/macros/s/…/exec。'; return;
     }
     api({ action: 'settings_get', adminToken: token }).then(function (json) {
+      if (json && json.error === 'bad_response') { $('login-err').textContent = BAD_RESPONSE; return; }
       if (!json || json.ok !== true) { $('login-err').textContent = '登入失敗，請確認網址和管理員金鑰。'; return; }
       $('login-card').classList.add('hidden');
       $('main').classList.remove('hidden');
@@ -181,6 +187,15 @@
     $('main').classList.add('hidden');
     $('login-card').classList.remove('hidden');
     $('admin-token').value = '';
+    // 登出後畫面上不留任何案件資料。
+    $('list').textContent = '';
+    $('list-info').textContent = '';
+    $('detail-info').textContent = '';
+    $('detail').classList.add('hidden');
+    $('f-notes').value = '';
+    $('f-next').value = '';
+    $('search').value = '';
+    currentCase = '';
   };
 
   $('tab-cases').onclick = function () { showTab('cases'); };
@@ -201,6 +216,7 @@
   function loadList() {
     $('list-err').textContent = '';
     api({ action: 'admin_list', adminToken: token, page: page, pageSize: 20, search: $('search').value.trim(), status: $('f-filter').value, due: dueOnly }).then(function (json) {
+      if (json && json.error === 'bad_response') { $('list-err').textContent = BAD_RESPONSE; return; }
       if (!json || json.ok !== true) { $('list-err').textContent = '讀不到案件，請確認登入狀態。'; return; }
       totalRows = json.total;
       $('view-due').textContent = '今天要聯絡（' + (json.dueCount || 0) + '）';
@@ -303,6 +319,7 @@
       action: 'admin_update', adminToken: token, caseNo: currentCase,
       status: $('f-status').value, nextContact: $('f-next').value, notes: $('f-notes').value
     }).then(function (json) {
+      if (json && json.error === 'bad_response') { $('save-err').textContent = BAD_RESPONSE; return; }
       if (!json || json.ok !== true) { $('save-err').textContent = '儲存失敗，請再試一次。'; return; }
       $('save-ok').textContent = '已儲存，案號 ' + json.caseNo + '，狀態：' + json.status + '。';
       loadList();

@@ -180,6 +180,7 @@
             <div class="nav-row">
               <button type="button" class="btn btn-primary" id="btn-start">開始填寫</button>
             </div>
+            <p class="error-msg" id="closed-msg" role="status">問卷尚未開放。</p>
           </div>
 
           <!-- 題目（JS 產生） -->
@@ -242,7 +243,7 @@
 
     </main>
 
-    <script src="config.js"></script>
+    <script src="config.js?v=2"></script>
     <script>
       /* 網址和 LINE 設定在 config.js，部署時改那個檔案就好。
          同意文字改了，CONSENT_VERSION 要和 Code.gs 一起改。 */
@@ -252,7 +253,7 @@
         LINE_URL: SITE.LINE_URL || 'https://line.me/R/ti/p/@kev7865s',
         LIFF_ID: SITE.LIFF_ID || '',
         CONSENT_VERSION: 'v2026-12-10',
-        CONSENT_TEXT: '蒐集者：包租翁（MAX HOUSE）。\n蒐集目的：回覆您這次的老屋簡易評估、安排後續諮詢，以及與您聯繫確認相關事項。\n資料類別：您在本問卷填寫的稱呼、電話、LINE ID、房屋地址，以及您對房屋狀況與需求的回答。\n保存期間：自您送出問卷起保存 1 年，期間屆滿後刪除。\n儲存地區：您的資料會寫入 Google 試算表保存；Google 試算表服務的伺服器可能位於台灣或台灣以外地區。\n使用方式：您的資料僅供上述目的使用，不會提供給與上述目的無關的第三方。\n您的權利：您可以透過包租翁 LINE 官方帳號（LINE ID：@kev7865s）與我們聯絡，要求查詢或閱覽、提供複製本、補充或更正、停止蒐集、處理或利用，或刪除您的個人資料。\n不提供的影響：如果您不提供稱呼和聯絡方式，我們就無法回覆您的評估結果，也無法與您聯繫安排後續諮詢。'
+        CONSENT_TEXT: '蒐集者：包租翁（MAX HOUSE）。\n蒐集目的：回覆您這次的老屋簡易評估、安排後續諮詢，以及與您聯繫確認相關事項。\n資料類別：您在本問卷填寫的稱呼、電話、LINE ID、房屋地址，以及您對房屋狀況與需求的回答。\n保存期間：自您送出問卷起保存 1 年，期間屆滿後刪除。\n儲存地區：您的資料會寫入 Google 試算表保存；Google 試算表服務的伺服器可能位於台灣或台灣以外地區。\n使用方式：您的資料僅供上述目的使用，不會提供給與上述目的無關的第三方。\n您的權利：您可以透過包租翁 LINE 官方帳號（LINE ID：@kev7865s）與我們聯絡，要求查詢或閱覽、提供複製本、補充或更正、停止蒐集、處理或利用，或刪除您的個人資料。\n不提供的影響：如果您不提供稱呼和聯絡方式，我們就無法與您聯繫安排後續諮詢。'
       };
 
       /* ---------- 14 題（取自 repo 的 shared.js legacyDef） ---------- */
@@ -302,7 +303,7 @@
       var startedAt = Date.now();
       var submissionId = makeId();
       var sending = false;
-      var lineIdToken = '';
+      var liffReady = false;
 
       /* ---------- LIFF（選填）：有填 LIFF_ID 且在 LINE 裡打開時，嘗試取得 userId ---------- */
       function initLiff() {
@@ -316,9 +317,7 @@
             window.liff.init({ liffId: CONFIG.LIFF_ID }).then(function () {
               try {
                 if (!window.liff.isLoggedIn || !window.liff.isLoggedIn()) return;
-                // 送 LINE 簽發的 ID token，由 Apps Script 向 LINE 驗證後才取得 userId，不能自己報。
-                var t = window.liff.getIDToken && window.liff.getIDToken();
-                if (t) lineIdToken = String(t);
+                liffReady = true;
               } catch (e) { /* 拿不到也不影響填寫 */ }
             }).catch(function () { /* 拿不到也不影響填寫 */ });
           } catch (e) { /* 拿不到也不影響填寫 */ }
@@ -498,6 +497,7 @@
         if (q.k === 'phone' && v) {
           if (!/^0[0-9\s-]*$/.test(v)) return '電話只能填數字、空白和減號，並以 0 開頭（例如：0912345678 或 02-23456789）。';
           var digits = v.replace(/[^\d]/g, '');
+          if (digits.indexOf('09') === 0 && digits.length !== 10) return '手機號碼要剛好 10 碼（例如：0912345678）。';
           if (digits.length < 9 || digits.length > 10) return '電話的數字要共 9 到 10 碼，並以 0 開頭（例如：0912345678 或 02-23456789）。';
         }
         return '';
@@ -537,6 +537,17 @@
         } catch (e) { return ''; }
       }
 
+      // 送出前才向 LIFF 拿 ID token（由 Apps Script 向 LINE 驗證後才取得 userId，不能自己報）。
+      // token 已經過期就不送，問卷照樣收件，只是不會連結 LINE 身分。
+      function getLineIdToken() {
+        try {
+          if (!liffReady || !window.liff) return '';
+          var decoded = window.liff.getDecodedIDToken && window.liff.getDecodedIDToken();
+          if (!decoded || !decoded.exp || decoded.exp * 1000 <= Date.now()) return '';
+          return String(window.liff.getIDToken() || '');
+        } catch (e) { return ''; }
+      }
+
       function submitAll(intent) {
         if (sending) return;
         sending = true;
@@ -555,7 +566,7 @@
           consentVersion: CONFIG.CONSENT_VERSION,
           fillSeconds: Math.round((Date.now() - startedAt) / 1000),
           website: $('hp-website').value || '',
-          lineIdToken: lineIdToken || ''
+          lineIdToken: getLineIdToken()
         };
         QUESTIONS.forEach(function (q) { payload[q.k] = a[q.k]; });
 
@@ -660,35 +671,51 @@
           return;
         }
 
-        var done = false;
-        var timer = setTimeout(function () {
-          if (!done) { done = true; fail('網路比較慢，這次沒有送成功。'); }
-        }, 15000);
+        // 等 30 秒；逾時就用同一個填寫編號自動再送一次（接收端會擋重複），第二次還是逾時才顯示失敗。
+        var finished = false;
+        function send(attempt) {
+          var done = false;
+          var timer = setTimeout(function () {
+            if (done || finished) return;
+            done = true;
+            if (attempt === 1) send(2);
+            else { finished = true; fail('網路比較慢，這次沒有送成功。'); }
+          }, 30000);
 
-        fetch(CONFIG.APPS_SCRIPT_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload)
-        }).then(function (res) {
-          return res.text();
-        }).then(function (text) {
-          if (done) return;
-          done = true;
-          clearTimeout(timer);
-          var parsed = null;
-          try { parsed = JSON.parse(text); } catch (e) { }
-          if (parsed && parsed.ok) ok(extractCaseNo(parsed));
-          else if (parsed && parsed.error && parsed.error !== 'busy' && parsed.error !== 'error') fail('系統沒有收下這份資料。', true);
-          else fail('這次沒有送成功。');
-        }).catch(function () {
-          if (done) return;
-          done = true;
-          clearTimeout(timer);
-          fail('這次沒有送成功。');
-        });
+          fetch(CONFIG.APPS_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+          }).then(function (res) {
+            return res.text();
+          }).then(function (text) {
+            var parsed = null;
+            try { parsed = JSON.parse(text); } catch (e) { }
+            // 第一次逾時後才回來的成功回應也算數。
+            if (finished) return;
+            if (parsed && parsed.ok) { done = true; finished = true; clearTimeout(timer); ok(extractCaseNo(parsed)); return; }
+            if (done) return;
+            done = true; finished = true;
+            clearTimeout(timer);
+            if (parsed && parsed.error && parsed.error !== 'busy' && parsed.error !== 'error') {
+              fail('系統沒有收下這份資料。（代碼：' + String(parsed.error).replace(/[^A-Za-z0-9_]/g, '').slice(0, 30) + '）', true);
+            } else fail('這次沒有送成功。');
+          }).catch(function () {
+            if (done || finished) return;
+            done = true; finished = true;
+            clearTimeout(timer);
+            fail('這次沒有送成功。');
+          });
+        }
+        send(1);
       }
 
       /* ---------- 事件綁定 ---------- */
+      // 送出網址還沒設定時，不讓人白填一輪。
+      if (!CONFIG.APPS_SCRIPT_URL) {
+        $('btn-start').disabled = true;
+        $('closed-msg').classList.add('show');
+      }
       $('btn-start').addEventListener('click', function () {
         startedAt = Date.now();
         showStep('step-quiz');

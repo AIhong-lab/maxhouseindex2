@@ -9,6 +9,7 @@
 //   ADMIN_TOKEN         後台金鑰，請自己手動新增，至少 16 個字
 //   LINE_CHANNEL_TOKEN  LINE Channel access token（可在後台填）
 //   LIFF_ID             LIFF ID（可在後台填，選用）
+//   LINE_LOGIN_CHANNEL_ID  選用。LIFF 所屬 LINE Login 頻道的 Channel ID，有設就用它驗證 ID token
 //   WEBHOOK_KEY         LINE Webhook 網址用的金鑰，程式自動產生
 //   CASE_COUNTER        案號計數，程式自動維護
 
@@ -21,6 +22,10 @@ var MAX_BODY_CHARS = 20000;
 var CASE_COUNTER_KEY = 'CASE_COUNTER';
 var CASE_START = 100000; // 第一個案號是 100000，之後遞增，6 位數字。
 var ADMIN_TOKEN_MIN = 16;
+// 頻率限制（用 CacheService 計數，不是精確值，擋的是大量亂試）。
+var MAX_SUBMITS_PER_MINUTE = 30;      // 全站每分鐘最多新增幾筆問卷，超過回 busy
+var MAX_QUERY_FAILS_PER_CASE = 5;     // 同一個案號查錯幾次就鎖 1 小時
+var MAX_QUERY_FAILS_PER_MINUTE = 30;  // 全站每分鐘最多查錯幾次
 
 // 已結束的狀態：不會出現在「今天要聯絡」清單。
 var STATUS_DONE = ['完整立案', '暫不需要'];
@@ -77,9 +82,10 @@ function doGet(e) {
   try {
     var p = (e && e.parameter) || {};
     if (String(p.action || '') === 'query') {
-      var found = findCase_(p.caseNo, p.phone);
-      if (!found) return reply_({ ok: false, error: 'not_found' });
-      return reply_({ ok: true, caseNo: found.caseNo, status: found.status });
+      var q = queryCase_(p.caseNo, p.phone);
+      if (q.locked) return reply_({ ok: false, error: 'locked' });
+      if (!q.found) return reply_({ ok: false, error: 'not_found' });
+      return reply_({ ok: true, caseNo: q.found.caseNo, status: q.found.status });
     }
     return reply_({ ok: true, message: '老屋簡易評估接收端已啟用' });
   } catch (err) {
@@ -152,7 +158,10 @@ function handleQuestionnaire_(d) {
     var existing = findRowBySubmissionId_(sheet, submissionId);
     if (existing) return reply_({ ok: true, duplicate: true, caseNo: existing.caseNo });
 
-    caseNo = nextCaseNo_();
+    // 頻率限制：全站每分鐘新增太多筆就先擋，前端會顯示可以再送一次。重送（上面已回傳）不算在內。
+    if (bump_(minuteKey_('sub_'), 120) > MAX_SUBMITS_PER_MINUTE) return reply_({ ok: false, error: 'busy' });
+
+    caseNo = nextCaseNo_(sheet);
     var row = [
       now, submissionId, src, d.intent, CONSENT_VERSION, String(Math.round(fillSeconds)),
       clean_(d.city, LIMITS.city), clean_(d.address, LIMITS.address),
@@ -171,6 +180,8 @@ function handleQuestionnaire_(d) {
     range.setNumberFormat('@');
     range.setValues([row.map(guard_)]);
   } finally {
+    // 放開鎖之前先確定寫進試算表，下一筆才讀得到這一列。
+    SpreadsheetApp.flush();
     lock.releaseLock();
   }
 
@@ -186,9 +197,18 @@ function handleQuestionnaire_(d) {
 }
 
 // 案號：6 位數字，遞增且唯一。呼叫的地方已經拿到 Lock。
-function nextCaseNo_() {
+// 防呆：取「計數器」和「表中最大案號」兩者較大的再加 1，計數器被誤刪也不會發出重複的案號。
+function nextCaseNo_(sheet) {
   var p = props_();
   var current = Number(p.getProperty(CASE_COUNTER_KEY) || 0);
+  var last = sheet.getLastRow();
+  if (last >= 2) {
+    var nos = sheet.getRange(2, colIndex_('案號'), last - 1, 1).getDisplayValues();
+    for (var i = 0; i < nos.length; i++) {
+      var n = Number(nos[i][0]);
+      if (/^\d{6}$/.test(String(nos[i][0])) && n > current) current = n;
+    }
+  }
   var next = current < CASE_START ? CASE_START : current + 1;
   if (next > 999999) throw new Error('case_no_exhausted');
   p.setProperty(CASE_COUNTER_KEY, String(next));
@@ -196,7 +216,7 @@ function nextCaseNo_() {
 }
 
 // ⚠️ 未實測：向 LINE 驗證 LIFF ID token，成功回傳 userId，失敗或沒設定 LIFF 回傳空字串。
-// client_id 是 LIFF 所屬 LINE Login 頻道的 Channel ID，也就是 LIFF ID 減號前面那一段。
+// client_id 是 LIFF 所屬 LINE Login 頻道的 Channel ID：有設 LINE_LOGIN_CHANNEL_ID 就用它，沒設就用 LIFF ID 減號前面那一段。
 // LIFF 的 Scope 要勾 openid 才拿得到 ID token。
 function verifyLiffToken_(idToken) {
   if (typeof idToken !== 'string' || !idToken || idToken.length > 4000) return '';
@@ -205,7 +225,7 @@ function verifyLiffToken_(idToken) {
   try {
     var res = UrlFetchApp.fetch('https://api.line.me/oauth2/v2.1/verify', {
       method: 'post',
-      payload: { id_token: idToken, client_id: liffId.split('-')[0] },
+      payload: { id_token: idToken, client_id: props_().getProperty('LINE_LOGIN_CHANNEL_ID') || liffId.split('-')[0] },
       muteHttpExceptions: true
     });
     if (res.getResponseCode() !== 200) return '';
@@ -278,14 +298,13 @@ function isOtherValue_(key, value) {
   return text.length > 0 && text.length <= 30;
 }
 
-// 電話規則和前端同一套：開頭 0，只能有數字、空白、減號，數字共 9 到 10 碼。
+// 電話規則和前端同一套：開頭 0，只能有數字、空白、減號；手機（09 開頭）剛好 10 碼，市話 9 到 10 碼。
 // 試算表裡只存數字。
 function isValidPhone_(v) {
   var s = String(v || '').trim();
   if (s.length > LIMITS.phone) return false;
   if (!/^0[0-9\-\s]*$/.test(s)) return false;
-  var n = normalizePhone_(s).length;
-  return n >= 9 && n <= 10;
+  return isPhoneDigits_(normalizePhone_(s));
 }
 
 function normalizePhone_(v) {
@@ -331,10 +350,17 @@ function readAllRows_() {
   var last = sheet.getLastRow();
   if (last < 2) return { sheet: sheet, rows: [] };
   var values = sheet.getRange(2, 1, last - 1, HEADERS.length).getDisplayValues();
+  // 「下次聯絡」如果被人在試算表裡手動改成日期格式，轉回 yyyy-MM-dd 文字，比較才不會錯。
+  var nextCol = colIndex_('下次聯絡');
+  var nextRaw = sheet.getRange(2, nextCol, last - 1, 1).getValues();
   var rows = [];
   for (var i = 0; i < values.length; i++) {
     var obj = {};
     for (var c = 0; c < HEADERS.length; c++) obj[HEADERS[c]] = String(values[i][c]);
+    var nv = nextRaw[i][0];
+    if (Object.prototype.toString.call(nv) === '[object Date]' && !isNaN(nv.getTime())) {
+      obj['下次聯絡'] = Utilities.formatDate(nv, 'Asia/Taipei', 'yyyy-MM-dd');
+    }
     obj.caseNo = obj['案號'];
     obj.status = obj['狀態'];
     obj._row = i + 2; // 試算表列號，第一列是標題
@@ -346,20 +372,58 @@ function readAllRows_() {
 function findRowBySubmissionId_(sheet, submissionId) {
   var last = sheet.getLastRow();
   if (last < 2) return null;
-  var values = sheet.getRange(2, 1, last - 1, HEADERS.length).getDisplayValues();
-  for (var i = 0; i < values.length; i++) {
-    if (String(values[i][1]) === String(submissionId)) {
-      return { caseNo: String(values[i][colIndex_('案號') - 1]) };
+  // 只讀「填寫ID」這一欄，不讀整張表。
+  var ids = sheet.getRange(2, 2, last - 1, 1).getDisplayValues();
+  for (var i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]) === String(submissionId)) {
+      return { caseNo: String(sheet.getRange(i + 2, colIndex_('案號')).getDisplayValue()) };
     }
   }
   return null;
+}
+
+// 計數器：回傳加一之後的數字。
+function bump_(key, seconds) {
+  var cache = CacheService.getScriptCache();
+  var n = (Number(cache.get(key)) || 0) + 1;
+  cache.put(key, String(n), seconds);
+  return n;
+}
+
+function minuteKey_(prefix) {
+  return prefix + Math.floor(new Date().getTime() / 60000);
+}
+
+// 查詢加上頻率限制：同一個案號查錯太多次鎖 1 小時；全站每分鐘查錯太多次也先擋。
+// 回傳 { locked: true } 或 { found: 那一筆或 null }。網頁查詢和 LINE 查詢共用。
+function queryCase_(caseNo, phone) {
+  var c = String(caseNo || '').trim();
+  if (!/^\d{6}$/.test(c)) return { found: null };
+  var cache = CacheService.getScriptCache();
+  var caseKey = 'qf_' + c;
+  var allKey = minuteKey_('qa_');
+  if ((Number(cache.get(caseKey)) || 0) >= MAX_QUERY_FAILS_PER_CASE) return { locked: true };
+  if ((Number(cache.get(allKey)) || 0) >= MAX_QUERY_FAILS_PER_MINUTE) return { locked: true };
+  var found = findCase_(c, phone);
+  if (!found) {
+    bump_(caseKey, 3600);
+    bump_(allKey, 120);
+  }
+  return { found: found };
+}
+
+// 手機（09 開頭）必須剛好 10 碼；市話 9 到 10 碼。傳入的是只有數字的字串。
+function isPhoneDigits_(p) {
+  if (!/^0\d{8,9}$/.test(p)) return false;
+  if (p.indexOf('09') === 0) return p.length === 10;
+  return true;
 }
 
 // 案號和電話都要對才算找到。
 function findCase_(caseNo, phone) {
   var c = String(caseNo || '').trim();
   var p = normalizePhone_(phone);
-  if (!/^\d{6}$/.test(c) || !/^0\d{8,9}$/.test(p)) return null;
+  if (!/^\d{6}$/.test(c) || !isPhoneDigits_(p)) return null;
   var rows = readAllRows_().rows;
   for (var i = 0; i < rows.length; i++) {
     if (rows[i].caseNo === c && normalizePhone_(rows[i]['電話']) === p) return rows[i];
@@ -401,6 +465,8 @@ function handleLineWebhook_(e, d) {
   for (var i = 0; i < events.length; i++) {
     var ev = events[i];
     if (!ev || ev.type !== 'message' || !ev.message || ev.message.type !== 'text') continue;
+    // 只處理一對一聊天，群組和多人聊天室裡的訊息不回。
+    if (!ev.source || ev.source.type !== 'user') continue;
     if (!ev.replyToken) continue;
     var userId = ev.source && ev.source.userId ? String(ev.source.userId) : '';
     var answer = answerLineText_(String(ev.message.text || '').trim(), userId);
@@ -423,9 +489,10 @@ function answerLineText_(text, userId) {
   }
   var m = text.match(/^(\d{6})[\s,，]+(0[0-9\-\s]{8,14})$/);
   if (m) {
-    var found = findCase_(m[1], m[2]);
-    if (!found) return '查不到，請確認案號和電話後再試。';
-    return '您的案號為 ' + found.caseNo + '，目前狀態為：' + found.status + '。';
+    var q = queryCase_(m[1], m[2]);
+    if (q.locked) return '查詢次數太多，請稍後再試。';
+    if (!q.found) return '查不到，請確認案號和電話後再試。';
+    return '您的案號為 ' + q.found.caseNo + '，目前狀態為：' + q.found.status + '。';
   }
   return '';
 }
@@ -437,25 +504,27 @@ function lineToken_() {
 function replyLine_(replyToken, text) {
   var token = lineToken_();
   if (!token) throw new Error('line token not set');
-  UrlFetchApp.fetch('https://api.line.me/v2/bot/message/reply', {
+  var res = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/reply', {
     method: 'post',
     contentType: 'application/json',
     headers: { Authorization: 'Bearer ' + token },
     payload: JSON.stringify({ replyToken: replyToken, messages: [{ type: 'text', text: text }] }),
     muteHttpExceptions: true
   });
+  if (res.getResponseCode() !== 200) console.error('line reply ' + res.getResponseCode() + ': ' + res.getContentText());
 }
 
 function pushLine_(userId, text) {
   var token = lineToken_();
   if (!token) throw new Error('line token not set');
-  UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', {
+  var res = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', {
     method: 'post',
     contentType: 'application/json',
     headers: { Authorization: 'Bearer ' + token },
     payload: JSON.stringify({ to: userId, messages: [{ type: 'text', text: text }] }),
     muteHttpExceptions: true
   });
+  if (res.getResponseCode() !== 200) console.error('line push ' + res.getResponseCode() + ': ' + res.getContentText());
 }
 
 // ===== 後台 API =====
@@ -553,6 +622,7 @@ function adminUpdate_(d) {
     range.setValues([[status, nextContact, guard_(notes), taipeiNow_()]]);
     return reply_({ ok: true, caseNo: caseNo, status: status });
   } finally {
+    SpreadsheetApp.flush();
     lock.releaseLock();
   }
 }
@@ -585,8 +655,10 @@ function settingsSet_(d) {
 }
 
 // 手動測試用：在 Apps Script 編輯器上方的函式選單選 testWrite，再按「執行」。
-// 試算表「名單」分頁應該多一列：稱呼是「測試」，電話是 0912345678（開頭的 0 要還在）。
-// 每次執行都會用新的填寫編號和新的案號，測完請把測試列刪掉。
+// 試算表「名單」分頁應該多一列，請確認三件事：
+//   電話是 0912345678（開頭的 0 還在）；地址是「…3-1號」（沒有變成日期）；
+//   稱呼是「-測試」（看前面有沒有多顯示一個單引號，有的話請回報）。
+// 每次執行都會用掉一個案號。測完請把測試列刪掉，並在正式收件前刪掉指令碼屬性 CASE_COUNTER。
 function testWrite() {
   var payload = {
     submissionId: 'test-' + new Date().getTime(),
@@ -596,10 +668,10 @@ function testWrite() {
     consentVersion: CONSENT_VERSION,
     fillSeconds: 60,
     website: '',
-    city: '新北市', address: '樹林區中山路一段', age: '30～39 年',
+    city: '新北市', address: '樹林區中山路一段3-1號', age: '30～39 年',
     type: '公寓（沒電梯）', size: '21～30 坪', use: '空著沒用',
     want: '出租，增加收入、空屋怎麼處理', relation: '屋主本人',
-    heard: '講座', name: '測試', phone: '0912345678', lineId: '',
+    heard: '講座', name: '-測試', phone: '0912345678', lineId: '',
     talk: 'LINE', time: '平日晚上'
   };
   Logger.log(doPost({ postData: { contents: JSON.stringify(payload) } }).getContent());

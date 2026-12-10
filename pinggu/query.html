@@ -48,7 +48,7 @@
   </div>
 </div>
 
-<script src="config.js"></script>
+<script src="config.js?v=2"></script>
 <script>
 (function () {
   'use strict';
@@ -76,7 +76,7 @@
     if (!caseNo || !phone) { $('err').textContent = '請輸入案號和電話號碼，兩個都要填。'; return; }
     if (!/^\d{6}$/.test(caseNo)) { $('err').textContent = '案號是 6 位數字，請確認後再試。'; return; }
     var digits = phone.replace(/\D/g, '');
-    if (!/^0\d{8,9}$/.test(digits)) { $('err').textContent = '電話格式不對，請確認後再試。'; return; }
+    if (!/^0\d{8,9}$/.test(digits) || (digits.indexOf('09') === 0 && digits.length !== 10)) { $('err').textContent = '電話格式不對，請確認後再試。'; return; }
     params.set('caseNo', caseNo);
     params.set('phone', digits);
     $('btn-query').disabled = true;
@@ -87,7 +87,9 @@
         $('btn-query').disabled = false;
         $('btn-query').textContent = '查詢進度';
         if (!json || json.ok !== true) {
-          $('err').textContent = '查不到，請確認案號和電話後再試。';
+          if (json && json.error === 'error') $('err').textContent = '系統忙碌，請稍後再試。';
+          else if (json && json.error === 'locked') $('err').textContent = '查詢次數太多，請稍後再試。';
+          else $('err').textContent = '查不到，請確認案號和電話後再試。';
           return;
         }
         $('r-case').textContent = json.caseNo;
