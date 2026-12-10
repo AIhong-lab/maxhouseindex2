@@ -28,6 +28,7 @@
   .tabs button.on { outline: 3px solid #f0b429; }
   .row { border: 1px solid #dfe5df; border-radius: 10px; padding: 12px; margin: 10px 0; cursor: pointer; }
   .row:hover { border-color: #1f6f5c; }
+  .row.sel { border-color: #1f6f5c; background: #eef6f2; }
   .row .t { font-weight: 700; }
   .row .m { color: #566058; font-size: 14px; }
   .err { color: #b3261e; margin: 10px 0 0; }
@@ -120,6 +121,7 @@
   var token = '';
   var page = 1;
   var currentCase = '';
+  var totalRows = 0;
 
   function $(id) { return document.getElementById(id); }
   function api(data) {
@@ -182,12 +184,16 @@
     $('list-err').textContent = '';
     api({ action: 'admin_list', adminToken: token, page: page, pageSize: 20, search: $('search').value.trim() }).then(function (json) {
       if (!json || json.ok !== true) { $('list-err').textContent = '讀不到案件，請確認登入狀態。'; return; }
-      $('list-info').textContent = '共 ' + json.total + ' 筆，第 ' + json.page + ' 頁。';
+      totalRows = json.total;
+      var pages = Math.max(1, Math.ceil(json.total / json.pageSize));
+      $('list-info').textContent = '共 ' + json.total + ' 筆，第 ' + json.page + ' / ' + pages + ' 頁。';
+      $('btn-prev').disabled = json.page <= 1;
+      $('btn-next').disabled = json.page >= pages;
       var list = $('list');
       list.textContent = '';
       json.rows.forEach(function (r) {
         var div = document.createElement('div');
-        div.className = 'row';
+        div.className = 'row' + (r.caseNo === currentCase ? ' sel' : '');
         var t = document.createElement('div');
         t.className = 't';
         t.textContent = '案號 ' + r.caseNo + '｜' + r.status;
@@ -196,10 +202,15 @@
         m.textContent = r.name + '｜' + r.city + '｜' + r.want + '｜送出：' + r.submittedAt + (r.nextContact ? '｜下次聯絡：' + r.nextContact : '');
         div.appendChild(t);
         div.appendChild(m);
-        div.onclick = function () { openDetail(r); };
+        div.onclick = function () {
+          var old = list.querySelector('.row.sel');
+          if (old) old.classList.remove('sel');
+          div.classList.add('sel');
+          openDetail(r);
+        };
         list.appendChild(div);
       });
-      if (!json.rows.length) $('list-info').textContent = '共 0 筆，請換個關鍵字再搜尋。';
+      if (!json.total) $('list-info').textContent = $('search').value.trim() ? '找不到符合的案件，請換個關鍵字。' : '目前還沒有案件。';
     }).catch(function () {
       $('list-err').textContent = '讀不到案件，請確認網路。';
     });
