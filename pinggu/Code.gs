@@ -571,6 +571,7 @@ function handleAdmin_(d) {
   }
   if (d.action === 'admin_list') return adminList_(d);
   if (d.action === 'admin_update') return adminUpdate_(d);
+  if (d.action === 'admin_delete') return adminDelete_(d);
   if (d.action === 'settings_get') return settingsGet_();
   if (d.action === 'settings_set') return settingsSet_(d);
   return reply_({ ok: false, error: 'bad_action' });
@@ -698,6 +699,36 @@ function purgeOldRows() {
 
 function previewPurge() {
   return purge_(true);
+}
+
+// 刪除一筆案件：整列從試算表刪掉，刪了就救不回來（試算表的「版本記錄」還找得到舊版）。
+// 案號不會重複使用：下一個案號看的是計數器，不是試算表裡最大的那一筆。
+// confirm 要再帶一次同樣的案號，避免送錯。
+function adminDelete_(d) {
+  var caseNo = String(d.caseNo || '').trim();
+  if (!/^\d{6}$/.test(caseNo)) return reply_({ ok: false, error: 'bad_case_no' });
+  if (String(d.confirm || '') !== caseNo) return reply_({ ok: false, error: 'confirm_required' });
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(20000);
+  } catch (err) {
+    return reply_({ ok: false, error: 'busy' });
+  }
+  try {
+    var data = readAllRows_();
+    var rowsToDelete = [];
+    for (var i = 0; i < data.rows.length; i++) {
+      if (data.rows[i].caseNo === caseNo) rowsToDelete.push(data.rows[i]._row);
+    }
+    if (!rowsToDelete.length) return reply_({ ok: false, error: 'not_found' });
+    // 從下面往上刪，上面的列號才不會跑掉。
+    rowsToDelete.sort(function (a, b) { return b - a; });
+    for (var j = 0; j < rowsToDelete.length; j++) data.sheet.deleteRow(rowsToDelete[j]);
+    return reply_({ ok: true, caseNo: caseNo });
+  } finally {
+    SpreadsheetApp.flush();
+    lock.releaseLock();
+  }
 }
 
 function purge_(dryRun) {

@@ -60,6 +60,14 @@
   .badge.hot { background: #fdebd3; color: #8a4b00; }
   .badge.go { background: #dcefe7; color: #14503f; }
   .badge.end { background: #ececec; color: #777; }
+  td.st select { width: auto; min-height: 32px; padding: 2px 6px; font-size: 13px; border-radius: 999px; border-color: transparent; background: #eef1ee; color: #3d463f; cursor: pointer; }
+  td.st select.hot { background: #fdebd3; color: #8a4b00; }
+  td.st select.go { background: #dcefe7; color: #14503f; }
+  td.st select.end { background: #ececec; color: #777; }
+  td.st select:hover { border-color: #1f6f5c; }
+  td.act { text-align: right; white-space: nowrap; }
+  button.del { margin: 0; min-height: 32px; padding: 2px 10px; font-size: 13px; font-weight: 400; background: none; color: #b3261e; border: 1px solid transparent; }
+  button.del:hover { border-color: #b3261e; background: #fdf3f2; }
   .pager { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
   .pager button { margin: 0; min-height: 38px; padding: 6px 14px; }
   .pager .hint { margin: 0; flex: 1; }
@@ -134,6 +142,7 @@
     #panel-cases td.no { font-size: 16px; margin-right: 8px; }
     #panel-cases td.want { display: block; max-width: none; margin-top: 2px; }
     td[data-l]:not(:empty)::before { content: attr(data-l) "："; color: #8a938c; font-size: 13px; }
+    #panel-cases td.act { display: block; text-align: right; }
     #panel-cases td.cell { display: inline-block; margin: 2px 12px 0 0; font-size: 14px; }
   }
 </style>
@@ -207,7 +216,7 @@
       <p class="hint" id="due-hint" style="display:none">下次聯絡日是今天或已經過了、而且還沒結束的案件，日期早的排前面。處理完請改「下次聯絡」的日期，或把狀態改成完整立案、暫不需要。</p>
       <div class="tablewrap hidden" id="tablewrap">
         <table>
-          <thead><tr><th>案號</th><th>狀態</th><th>稱呼</th><th>電話</th><th>縣市</th><th>想了解</th><th>下次聯絡</th><th>送出時間</th></tr></thead>
+          <thead><tr><th>案號</th><th>狀態</th><th>稱呼</th><th>電話</th><th>縣市</th><th>想了解</th><th>下次聯絡</th><th>送出時間</th><th><span class="sr">操作</span></th></tr></thead>
           <tbody id="list"></tbody>
         </table>
       </div>
@@ -394,11 +403,21 @@
           return c;
         }
         td('no', r.caseNo);
-        var st = td('', null);
-        var b = document.createElement('span');
-        b.className = 'badge' + badgeClass(r.status);
-        b.textContent = r.status;
-        st.appendChild(b);
+        // 狀態可以直接在這一列改，不用點進詳情。
+        var st = td('st', null);
+        var ss = document.createElement('select');
+        ss.setAttribute('aria-label', '案號 ' + r.caseNo + ' 的狀態');
+        STATUS_LIST.forEach(function (name) {
+          var o = document.createElement('option');
+          o.value = name; o.textContent = name;
+          if (name === r.status) o.selected = true;
+          ss.appendChild(o);
+        });
+        ss.className = badgeClass(r.status).trim();
+        ss.onclick = function (ev) { ev.stopPropagation(); };
+        ss.onkeydown = function (ev) { ev.stopPropagation(); };
+        ss.onchange = function () { quickStatus(r, ss); };
+        st.appendChild(ss);
         td('cell nowrap', r.name, '稱呼');
         td('cell nowrap', r.phone, '電話');
         td('cell nowrap', r.city, '縣市');
@@ -412,6 +431,15 @@
           nc.classList.add('muted');
         }
         td('cell nowrap muted', r.submittedAt, '送出');
+        var act = td('act', null);
+        var del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'del';
+        del.textContent = '刪除';
+        del.setAttribute('aria-label', '刪除案號 ' + r.caseNo);
+        del.onclick = function (ev) { ev.stopPropagation(); deleteCase(r); };
+        del.onkeydown = function (ev) { ev.stopPropagation(); };
+        act.appendChild(del);
         function pick() {
           var old = list.querySelector('.row.sel');
           if (old) old.classList.remove('sel');
@@ -438,6 +466,53 @@
     if (status === '想往下談') return ' hot';
     if (status === '新進') return '';
     return ' go';
+  }
+
+  // 在列表上直接改狀態：下次聯絡和備註照原樣送回去，不會被清掉。
+  function quickStatus(r, sel) {
+    var want = sel.value;
+    $('list-err').textContent = '';
+    sel.disabled = true;
+    api({ action: 'admin_update', adminToken: token, caseNo: r.caseNo, status: want, nextContact: r.nextContact || '', notes: r.notes || '' }).then(function (json) {
+      sel.disabled = false;
+      if (!json || json.ok !== true) {
+        sel.value = r.status;
+        $('list-err').textContent = json && json.error === 'bad_response' ? BAD_RESPONSE : '案號 ' + r.caseNo + ' 的狀態沒有改成功，請再試一次。';
+        return;
+      }
+      r.status = want;
+      sel.className = badgeClass(want).trim();
+      if (currentCase === r.caseNo) $('f-status').value = want;
+      $('list-info').textContent = '案號 ' + r.caseNo + ' 已改成「' + want + '」。';
+    }).catch(function () {
+      sel.disabled = false;
+      sel.value = r.status;
+      $('list-err').textContent = '狀態沒有改成功，請確認網路。';
+    });
+  }
+
+  // 刪除案件：整筆從試算表刪掉，所以要再確認一次。
+  function deleteCase(r) {
+    $('list-err').textContent = '';
+    var msg = '確定要刪除這個案件嗎？\n\n案號 ' + r.caseNo + '　' + (r.name || '') + '　' + (r.phone || '') +
+      '\n\n刪除後這筆資料會從試算表移除，後台無法復原。';
+    if (!window.confirm(msg)) return;
+    api({ action: 'admin_delete', adminToken: token, caseNo: r.caseNo, confirm: r.caseNo }).then(function (json) {
+      if (json && json.ok === true) {
+        if (currentCase === r.caseNo) {
+          currentCase = '';
+          $('detail').classList.add('hidden');
+          $('detail-info').textContent = '';
+        }
+        loadList();
+        return;
+      }
+      if (json && json.error === 'bad_response') { $('list-err').textContent = BAD_RESPONSE; return; }
+      if (json && json.error === 'bad_action') { $('list-err').textContent = '刪除功能還沒啟用：請把最新的 Code.gs 貼到 Apps Script，再用「管理部署作業 → 編輯 → 新版本」部署。'; return; }
+      $('list-err').textContent = '案號 ' + r.caseNo + ' 沒有刪除成功，請再試一次。';
+    }).catch(function () {
+      $('list-err').textContent = '沒有刪除成功，請確認網路。';
+    });
   }
 
   function setView(due) {
