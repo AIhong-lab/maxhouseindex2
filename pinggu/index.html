@@ -494,7 +494,7 @@
         if (q.otherRequired && isOtherSelected(q) && !(otherText[q.k] || '').trim()) {
           return '您選了「' + q.other + '」，請在上面的欄位補充說明，才能繼續。';
         }
-        if (q.k === 'address' && (v.length < 6 || !/[0-9０-９]/.test(v))) return '請填寫完整地址，要寫到門牌號碼。';
+        if (q.k === 'address' && (v.length < 6 || !/[0-9０-９號樓FfＦｆ]/.test(v))) return '請填寫完整地址，要寫到門牌號碼。';
         if (q.k === 'phone' && v) {
           if (!/^0[0-9\s-]*$/.test(v)) return '電話只能填數字、空白和減號，並以 0 開頭（例如：0912345678 或 02-23456789）。';
           var digits = v.replace(/[^\d]/g, '');
