@@ -1,6 +1,6 @@
 // 老屋簡易評估｜Apps Script v2（Code.gs）
 // 搭配同一個資料夾的 index.html（問卷）、query.html（查詢進度）、admin.html（後台）。
-// 這支程式負責四件事：收問卷、產生案號、接 LINE Webhook、提供查詢和後台 API。
+// 這支程式負責五件事：收問卷、產生案號、接 LINE Webhook、提供查詢和後台 API、每月刪除超過保存期間的資料（要自己啟用）。
 //
 // ⚠️ 請貼在「新的試算表」的 Apps Script 裡，不要貼進現有 v1.6 問卷的專案，否則舊的 QR code 會失效。
 // ⚠️ 改版只能用「管理部署作業 → 編輯 → 新版本」，不要用「新增部署作業」，否則網址會變。
@@ -24,8 +24,19 @@ var CASE_START = 100000; // 第一個案號是 100000，之後遞增，6 位數�
 var ADMIN_TOKEN_MIN = 16;
 // 頻率限制（用 CacheService 計數，不是精確值，擋的是大量亂試）。
 var MAX_SUBMITS_PER_MINUTE = 30;      // 全站每分鐘最多新增幾筆問卷，超過回 busy
-var MAX_QUERY_FAILS_PER_CASE = 5;     // 同一個案號查錯幾次就鎖 1 小時
-var MAX_QUERY_FAILS_PER_MINUTE = 30;  // 全站每分鐘最多查錯幾次
+
+
+// 查詢防亂試：案號是連號，知道別人電話的人可以從 100000 一路試上去。
+// 所以查錯太多次就先一律回「試太多次」，查對也不給。
+var QUERY_MAX_FAIL_CASE = 5;          // 同一個案號查錯幾次就鎖
+var QUERY_CASE_LOCK_SECONDS = 3600;   // 案號鎖多久（1 小時）
+var QUERY_MAX_FAIL_PHONE = 5;         // 同一支電話查錯幾次就鎖
+var QUERY_PHONE_LOCK_SECONDS = 600;   // 電話鎖多久（10 分鐘）
+var QUERY_MAX_FAIL_PER_MINUTE = 30;   // 全站每分鐘最多查錯幾次
+
+// 資料保存期間：和同意文字寫的「保存 1 年」一致。改同意文字的保存期間時這裡要一起改。
+var KEEP_DAYS = 365;
+
 
 // 已結束的狀態：不會出現在「今天要聯絡」清單。
 var STATUS_DONE = ['完整立案', '暫不需要'];
@@ -83,7 +94,7 @@ function doGet(e) {
     var p = (e && e.parameter) || {};
     if (String(p.action || '') === 'query') {
       var q = queryCase_(p.caseNo, p.phone);
-      if (q.locked) return reply_({ ok: false, error: 'locked' });
+      if (q.locked) return reply_({ ok: false, error: 'too_many' });
       if (!q.found) return reply_({ ok: false, error: 'not_found' });
       return reply_({ ok: true, caseNo: q.found.caseNo, status: q.found.status });
     }
@@ -394,19 +405,23 @@ function minuteKey_(prefix) {
   return prefix + Math.floor(new Date().getTime() / 60000);
 }
 
-// 查詢加上頻率限制：同一個案號查錯太多次鎖 1 小時；全站每分鐘查錯太多次也先擋。
-// 回傳 { locked: true } 或 { found: 那一筆或 null }。網頁查詢和 LINE 查詢共用。
+// 查詢加上次數限制（查詢頁和 LINE 共用）。查錯才計次，任何一項超過就先擋，查對也不給：
+//   同一個案號查錯 5 次 → 鎖 1 小時；同一支電話查錯 5 次 → 鎖 10 分鐘；全站每分鐘查錯 30 次。
+// 回傳 { locked: true } 代表試太多次；{ found: 列 } 代表查到；{ found: null } 代表查不到。
+// 格式不對的（少填一個、不是 6 位數字）直接算查不到，不計次。
 function queryCase_(caseNo, phone) {
   var c = String(caseNo || '').trim();
-  if (!/^\d{6}$/.test(c)) return { found: null };
+  var p = normalizePhone_(phone);
+  if (!/^\d{6}$/.test(c) || !isPhoneDigits_(p)) return { found: null };
   var cache = CacheService.getScriptCache();
-  var caseKey = 'qf_' + c;
-  var allKey = minuteKey_('qa_');
-  if ((Number(cache.get(caseKey)) || 0) >= MAX_QUERY_FAILS_PER_CASE) return { locked: true };
-  if ((Number(cache.get(allKey)) || 0) >= MAX_QUERY_FAILS_PER_MINUTE) return { locked: true };
-  var found = findCase_(c, phone);
+  var caseKey = 'QF_C_' + c, phoneKey = 'QF_P_' + p, allKey = minuteKey_('QF_A_');
+  if ((Number(cache.get(caseKey)) || 0) >= QUERY_MAX_FAIL_CASE) return { locked: true };
+  if ((Number(cache.get(phoneKey)) || 0) >= QUERY_MAX_FAIL_PHONE) return { locked: true };
+  if ((Number(cache.get(allKey)) || 0) >= QUERY_MAX_FAIL_PER_MINUTE) return { locked: true };
+  var found = findCase_(c, p);
   if (!found) {
-    bump_(caseKey, 3600);
+    bump_(caseKey, QUERY_CASE_LOCK_SECONDS);
+    bump_(phoneKey, QUERY_PHONE_LOCK_SECONDS);
     bump_(allKey, 120);
   }
   return { found: found };
@@ -652,6 +667,62 @@ function settingsSet_(d) {
   if (key === 'LIFF_ID' && !/^\d+-[A-Za-z0-9]+$/.test(value)) return reply_({ ok: false, error: 'bad_value' });
   props_().setProperty(key, value);
   return settingsGet_();
+}
+
+// ===== 資料保存 1 年：每月自動刪除 =====
+// 預設不會自己跑。要啟用，請在 Apps Script 編輯器上方的函式選單選 installPurgeTrigger，按「執行」一次。
+// 之後每個月 1 號凌晨會執行 purgeOldRows：「送出時間」超過 KEEP_DAYS 天的列整列刪除，刪了救不回來。
+// ⚠️ 只看送出時間，不看狀態：談了超過一年、還在進行中的案件也會被刪。這類案件請先另外存檔。
+// 想先看會刪幾筆、不要真的刪：選 previewPurge 執行，結果在「執行紀錄」。
+function purgeOldRows() {
+  return purge_(false);
+}
+
+function previewPurge() {
+  return purge_(true);
+}
+
+function purge_(dryRun) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = getSheet_();
+    var last = sheet.getLastRow();
+    if (last < 2) { console.log('沒有資料'); return 0; }
+    var times = sheet.getRange(2, 1, last - 1, 1).getDisplayValues();
+    var limit = new Date().getTime() - KEEP_DAYS * 24 * 60 * 60 * 1000;
+    var rows = [];
+    for (var i = 0; i < times.length; i++) {
+      var t = parseTaipei_(times[i][0]);
+      // 送出時間看不懂的列不刪，留給人工處理。
+      if (t !== null && t < limit) rows.push(i + 2);
+    }
+    if (!dryRun) {
+      // 從下面往上刪，上面的列號才不會跑掉。
+      for (var j = rows.length - 1; j >= 0; j--) sheet.deleteRow(rows[j]);
+    }
+    console.log((dryRun ? '預覽：會刪除 ' : '已刪除 ') + rows.length + ' 列（送出超過 ' + KEEP_DAYS + ' 天）');
+    return rows.length;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// 把「yyyy/MM/dd HH:mm」（台北時間）轉成毫秒；格式不對回傳 null。
+function parseTaipei_(s) {
+  var m = String(s || '').match(/^(\d{4})\/(\d{2})\/(\d{2}) (\d{2}):(\d{2})$/);
+  if (!m) return null;
+  return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 8, +m[5]);
+}
+
+// 只需要執行一次。重複執行不會多裝，舊的會先拿掉。
+function installPurgeTrigger() {
+  var triggers = ScriptApp.getProjectTriggers();
+  for (var i = 0; i < triggers.length; i++) {
+    if (triggers[i].getHandlerFunction() === 'purgeOldRows') ScriptApp.deleteTrigger(triggers[i]);
+  }
+  ScriptApp.newTrigger('purgeOldRows').timeBased().onMonthDay(1).atHour(3).create();
+  console.log('已設定：每月 1 號凌晨執行 purgeOldRows');
 }
 
 // 手動測試用：在 Apps Script 編輯器上方的函式選單選 testWrite，再按「執行」。

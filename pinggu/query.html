@@ -86,9 +86,12 @@
       .then(function (json) {
         $('btn-query').disabled = false;
         $('btn-query').textContent = '查詢進度';
+        if (json && json.error === 'too_many') {
+          $('err').textContent = '查詢次數太多，請稍後再試，或透過 LINE 聯絡我們。';
+          return;
+        }
         if (!json || json.ok !== true) {
           if (json && json.error === 'error') $('err').textContent = '系統忙碌，請稍後再試。';
-          else if (json && json.error === 'locked') $('err').textContent = '查詢次數太多，請稍後再試。';
           else $('err').textContent = '查不到，請確認案號和電話後再試。';
           return;
         }
