@@ -259,7 +259,7 @@
       /* ---------- 14 題（取自 repo 的 shared.js legacyDef） ---------- */
       var QUESTIONS = [
         { k: 'city', type: 'single', t: '房子在哪個縣市？', o: ['台北市', '新北市', '基隆市', '桃園市'], other: '其他縣市', otherRequired: true, max: 30 },
-        { k: 'address', type: 'text', t: '房子的地址（選填，可以只寫到路段）', opt: true, max: 100, ph: '例：樹林區中山路一段' },
+        { k: 'address', type: 'text', t: '房子的完整地址', max: 100, ph: '例：樹林區中山路一段 3 號 2 樓', hint: '請寫到門牌號碼，有完整地址才能評估。' },
         { k: 'age', type: 'single', t: '屋齡大約多久？', o: ['未滿 20 年', '20～29 年', '30～39 年', '40 年以上', '不確定'], max: 30 },
         { k: 'type', type: 'single', t: '是哪一種房子？', o: ['公寓（沒電梯）', '華廈或大樓（有電梯）', '透天'], other: '其他', otherRequired: true, max: 30 },
         { k: 'size', type: 'single', t: '大約幾坪？', o: ['20 坪以下', '21～30 坪', '31～40 坪', '41～50 坪', '51 坪以上', '不確定'], opt: true, max: 30 },
@@ -494,6 +494,7 @@
         if (q.otherRequired && isOtherSelected(q) && !(otherText[q.k] || '').trim()) {
           return '您選了「' + q.other + '」，請在上面的欄位補充說明，才能繼續。';
         }
+        if (q.k === 'address' && (v.length < 6 || !/[0-9０-９]/.test(v))) return '請填寫完整地址，要寫到門牌號碼。';
         if (q.k === 'phone' && v) {
           if (!/^0[0-9\s-]*$/.test(v)) return '電話只能填數字、空白和減號，並以 0 開頭（例如：0912345678 或 02-23456789）。';
           var digits = v.replace(/[^\d]/g, '');

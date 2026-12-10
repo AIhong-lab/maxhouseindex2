@@ -277,6 +277,7 @@ function checkFields_(d) {
     var mk = multis[m];
     if (!isAllowedMulti_(mk, clean_(d[mk], LIMITS[mk]))) return 'bad_' + mk;
   }
+  if (String(d.address || '').trim() === '') return 'missing_address';
   if (String(d.address || '').length > LIMITS.address) return 'too_long_address';
   if (String(d.name || '').trim() === '') return 'missing_name';
   if (String(d.name || '').length > LIMITS.name) return 'too_long_name';
