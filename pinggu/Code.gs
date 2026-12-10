@@ -325,7 +325,14 @@ function isValidPhone_(v) {
 }
 
 function normalizePhone_(v) {
-  return String(v === undefined || v === null ? '' : v).replace(/[^0-9]/g, '');
+  return toHalfDigits_(v).replace(/[^0-9]/g, '');
+}
+
+// 全形數字轉半形（手機輸入法常打出全形）。
+function toHalfDigits_(v) {
+  return String(v === undefined || v === null ? '' : v).replace(/[０-９]/g, function (ch) {
+    return String.fromCharCode(ch.charCodeAt(0) - 65248);
+  });
 }
 
 // 評估摘要：依答案整理出評估項目的標題，條件和 index.html 的 EVAL_RULES 相同。
@@ -503,6 +510,7 @@ function handleLineWebhook_(e, d) {
 
 // 回傳空字串代表不回覆。
 function answerLineText_(text, userId) {
+  text = toHalfDigits_(text).replace(/　/g, ' ').trim();
   if (/^(查詢|進度|查進度|查詢進度)$/.test(text)) {
     var mine = findByLineUserId_(userId);
     if (mine) return '您的案號為 ' + mine.caseNo + '，目前狀態為：' + mine.status + '。';

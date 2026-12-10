@@ -64,7 +64,8 @@
 
   $('btn-query').onclick = function () {
     var phone = $('phone').value.trim();
-    var caseNo = $('case-no').value.trim();
+    var half = function (v) { return v.replace(/[０-９]/g, function (ch) { return String.fromCharCode(ch.charCodeAt(0) - 65248); }); };
+    var caseNo = half($('case-no').value.trim());
     $('err').textContent = '';
     $('result').style.display = 'none';
     if (!CONFIG.APPS_SCRIPT_URL) {
@@ -75,7 +76,8 @@
     params.set('action', 'query');
     if (!caseNo || !phone) { $('err').textContent = '請輸入案號和電話號碼，兩個都要填。'; return; }
     if (!/^\d{6}$/.test(caseNo)) { $('err').textContent = '案號是 6 位數字，請確認後再試。'; return; }
-    var digits = phone.replace(/\D/g, '');
+    // 全形數字先轉成半形，手機輸入法打出全形也查得到。
+    var digits = half(phone).replace(/\D/g, '');
     if (!/^0\d{8,9}$/.test(digits) || (digits.indexOf('09') === 0 && digits.length !== 10)) { $('err').textContent = '電話格式不對，請確認後再試。'; return; }
     params.set('caseNo', caseNo);
     params.set('phone', digits);

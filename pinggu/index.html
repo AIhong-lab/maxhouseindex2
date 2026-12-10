@@ -588,7 +588,7 @@
 
         // rejected = 接收端明確退回（重送也不會成功），只留 LINE 聯絡方式。
         // 失敗後不重新開放兩個意願按鈕，重送一律沿用第一次選的意願，畫面和試算表才會一致。
-        function fail(msg, rejected) {
+        function fail(msg, rejected, retryable) {
           sending = false;
           status.innerHTML = '';
           var box = document.createElement('div');
@@ -599,11 +599,12 @@
           box.appendChild(strong);
           box.appendChild(document.createTextNode(' ' + (msg || '這次沒有送成功。')));
           box.appendChild(document.createElement('br'));
-          box.appendChild(document.createTextNode(rejected ? '您可以按下面的「回去修改答案」檢查後再送一次，或直接透過 LINE 跟我們聯絡：' : '您可以再送一次，或直接透過 LINE 跟我們聯絡：'));
-          // 不管哪一種失敗都留一條路：可以回去改答案，也可以再送一次。
+          // 只有再送一次可能成功的情況（網路問題、系統忙、填太快）才顯示「再送一次」；
+          // 資料格式被退回時，重送也不會過，只留「回去修改答案」。
+          var canRetry = !rejected || retryable;
+          box.appendChild(document.createTextNode(canRetry ? '您可以再送一次，或直接透過 LINE 跟我們聯絡：' : '請按「回去修改答案」檢查後再送，或直接透過 LINE 跟我們聯絡：'));
+          // 意願按鈕維持鎖住，避免同一份資料送出兩種意願；回去修改答案後才會解開。
           $('btn-edit').style.display = '';
-          $('btn-yes').disabled = false;
-          $('btn-no').disabled = false;
           var row = document.createElement('div');
           row.className = 'nav-row';
           var retry = document.createElement('button');
@@ -617,7 +618,7 @@
           line.target = '_blank';
           line.rel = 'noopener';
           line.textContent = '加入包租翁 LINE';
-          row.appendChild(retry);
+          if (canRetry) row.appendChild(retry);
           row.appendChild(line);
           box.appendChild(row);
           status.appendChild(box);
@@ -746,7 +747,7 @@
             done = true; finished = true;
             clearTimeout(timer);
             if (parsed && parsed.error && parsed.error !== 'busy' && parsed.error !== 'error') {
-              fail(rejectText(String(parsed.error)), true);
+              fail(rejectText(String(parsed.error)), true, parsed.error === 'too_fast');
             } else fail('這次沒有送成功。');
           }).catch(function () {
             if (done || finished) return;
@@ -805,7 +806,15 @@
         });
         showStep('step-result');
       });
-      $('btn-edit').addEventListener('click', function () { if (!sending) { showStep('step-quiz'); renderQuestion(); } });
+      $('btn-edit').addEventListener('click', function () {
+        if (sending) return;
+        // 回去改答案後，可以重新選意願再送。
+        $('btn-yes').disabled = false;
+        $('btn-no').disabled = false;
+        $('send-status').innerHTML = '';
+        showStep('step-quiz');
+        renderQuestion();
+      });
       $('btn-yes').addEventListener('click', function () { submitAll('想往下談'); });
       $('btn-no').addEventListener('click', function () { submitAll('先不用'); });
 
