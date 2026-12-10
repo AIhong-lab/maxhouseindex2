@@ -42,7 +42,7 @@
 
 這串網址不是金鑰，可以公開。
 
-**每次改 `config.js`，都要把三個網頁（`index.html`、`query.html`、`admin.html`）裡的 `config.js?v=2` 數字加一**（例如改成 `?v=3`），不然手機可能還在用舊的設定。
+**每次改 `config.js`，都要把三個網頁（`index.html`、`query.html`、`admin.html`）裡的 `config.js?v=3` 數字加一**（例如改成 `?v=3`），不然手機可能還在用舊的設定。
 
 ## C. 接 LINE（選用，可以晚點做）
 

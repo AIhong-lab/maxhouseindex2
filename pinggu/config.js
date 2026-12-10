@@ -4,7 +4,7 @@
    LIFF_ID：選用。填了之後，在 LINE 裡透過 LIFF 連結打開問卷時，會把 LINE 身分一起送出。
    這裡不要放任何金鑰（後台金鑰、Channel access token、Channel secret）。 */
 window.PINGGU = {
-  APPS_SCRIPT_URL: '',
+  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbzZm9qSd_wIFSzc3qBEytORqsh_Pl-ONX19F_6pxtOiLnsn6vt2uLWGCdyWSnXi1x-zig/exec',
   LINE_URL: 'https://line.me/R/ti/p/@kev7865s',
   LIFF_ID: ''
 };
