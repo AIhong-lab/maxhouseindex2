@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<!-- 老屋簡易評估｜問卷頁（GitHub 版）。一次一題，手機優先。回覆直接寫進 Firebase 資料庫，不經過 Google 試算表。
+     網址參數：?f=問卷代號（沒有就是內建的老屋簡易評估）、?src=來源標記。
+     內建問卷填完後會顯示「自動簡易評估」（規則在 eval.js），再問對方要不要往下談。 -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>老屋簡易評估</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 17px/1.55 system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    background: #eef1ee; color: #1b1f1c;
+    display: flex; justify-content: center;
+  }
+  .app { width: 100%; max-width: 480px; min-height: 100%; background: #fff; display: flex; flex-direction: column; }
+  .head { background: #1f6f5c; color: #fff; padding: 14px 18px; font-weight: 700; font-size: 18px; }
+  .bar { height: 6px; background: #dfe5df; }
+  .bar i { display: block; height: 100%; width: 0; background: #1f6f5c; transition: width .2s; }
+  .body { flex: 1; padding: 22px 18px 12px; }
+  .step { color: #566058; font-size: 15px; }
+  .q { font-size: 23px; font-weight: 700; line-height: 1.3; margin: 4px 0 16px; }
+  .opt {
+    display: block; width: 100%; min-height: 52px; margin: 0 0 10px; padding: 12px 16px;
+    text-align: left; font: inherit; color: inherit; background: #fff;
+    border: 2px solid #cbd3cc; border-radius: 12px; cursor: pointer;
+  }
+  .opt.on { border-color: #1f6f5c; background: #e6f3ee; font-weight: 700; }
+  .opt:focus-visible, .txt:focus-visible, .foot button:focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
+  .txt { width: 100%; min-height: 52px; padding: 12px 14px; font: inherit; border: 2px solid #cbd3cc; border-radius: 12px; }
+  .hint { color: #566058; font-size: 15px; margin: 8px 0 0; }
+  .err { color: #b3261e; font-size: 15px; margin: 10px 0 0; min-height: 1.5em; }
+  .consent { display: flex; gap: 12px; align-items: flex-start; }
+  .consent input { width: 26px; height: 26px; flex: none; margin-top: 2px; }
+  .foot { display: flex; gap: 10px; padding: 12px 18px 18px; border-top: 1px solid #dfe5df; position: sticky; bottom: 0; background: #fff; }
+  .foot button { flex: 1; min-height: 52px; font: inherit; border: 0; border-radius: 12px; cursor: pointer; }
+  .back { background: #eef1ee; color: #1b1f1c; }
+  .next { background: #1f6f5c; color: #fff; font-weight: 700; }
+  .next:disabled { opacity: .4; cursor: default; }
+  /* 完成頁的 LINE 按鈕：樣式和主要按鈕（.next）一致 */
+  .line {
+    display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px;
+    margin: 20px 0 0; padding: 12px 16px; font: inherit; font-weight: 700; text-decoration: none;
+    background: #1f6f5c; color: #fff; border-radius: 12px;
+  }
+  .line:focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
+  /* 長文字題、1～5 分題 */
+  textarea.txt { min-height: 140px; resize: vertical; }
+  .rate { display: flex; gap: 8px; }
+  .rate .opt { text-align: center; padding: 12px 0; margin: 0; }
+  .evbox { background: #f4f6f4; border-radius: 12px; padding: 4px 16px; margin: 12px 0 20px; }
+  .evbox p { margin: 12px 0; }
+  .line.ghost { background: #eef1ee; color: #1b1f1c; font-weight: 400; border: 0; cursor: pointer; margin-top: 10px; }
+  button.line { border: 0; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="head" id="head">問卷</div>
+  <div class="bar"><i id="prog"></i></div>
+  <div class="body" id="body"></div>
+  <div class="foot">
+    <button type="button" class="back" id="back">上一題</button>
+    <button type="button" class="next" id="next">開始</button>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script src="shared.js"></script>
+<script src="eval.js"></script>
+<script>
+(function () {
+  var LW = window.LAOWU;
+  var EV = window.LAOWU_EVAL || null;
+  var LINE_URL = window.LAOWU_LINE_URL || '';
+  var params = new URLSearchParams(location.search);
+
+  // 問卷代號和來源標記都從網址拿。來源只收英數字、底線、減號，最多 20 字
+  var SURVEY_ID = String(params.get('f') || LW.LEGACY_ID);
+  var LEGACY = SURVEY_ID === LW.LEGACY_ID;
+  var SRC = String(params.get('src') || '').trim();
+  if (!/^[A-Za-z0-9_\-]{1,20}$/.test(SRC)) SRC = '';
+
+  var Q = [];            // 題目（最後一頁可能是個資同意）
+  var TXT = {};          // 開頭和完成頁的文字
+  var CONSENT_TEXT = '';
+  var TOTAL = 0;         // 題數，不含個資同意那一頁
+  var STATE = 'loading'; // loading / ready / closed / error / setup
+  var RID = '';          // 送出後這筆回覆的編號
+  var STAGE = '';        // 送出之後的階段：eval（簡易評估）/ done（完成）
+  var INTENT = '';       // 對方選的：yes / no
+  var LINE_USER = null;  // 從 LINE 裡打開時拿到的 { id, name }
+  var db = null;
+
+  // 和 Code.gs 的 isValidPhone_ 同一套規則：開頭 0，只能有數字、空白、減號，數字共 9～10 碼
+  function isValidPhone(v) {
+    var s = String(v || '').trim();
+    if (!/^0[0-9\-\s]*$/.test(s)) return false;
+    var n = s.replace(/\D/g, '').length;
+    return n >= 9 && n <= 10;
+  }
+
+  function isValidEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || '').trim()); }
+
+  // 把後台的問卷內容轉成這一頁用的題目清單
+  function applyDef(d) {
+    var list = d.q.map(function (x) {
+      var q = { k: x.k, t: x.t };
+      if (x.type === 'single' || x.type === 'multi') { q.o = x.o || []; if (x.other) q.other = x.other; }
+      if (x.type === 'multi') q.multi = true;
+      if (x.type === 'rating') { q.o = ['1', '2', '3', '4', '5']; q.rating = true; }
+      if (x.type === 'text' || x.type === 'long' || x.type === 'tel' || x.type === 'email') q.text = true;
+      if (x.type === 'long') q.long = true;
+      if (x.type === 'tel') q.tel = true;
+      if (x.type === 'email') q.email = true;
+      if (x.opt) q.opt = true;
+      if (x.max) q.max = x.max;
+      if (x.ph) q.ph = x.ph;
+      if (x.hint) q.hint = x.hint;
+      return q;
+    });
+    TOTAL = list.length;
+    if (d.consent) {
+      CONSENT_TEXT = d.consent;
+      list.push({ k: 'consent', t: d.consentTitle || '最後，請確認', consent: true });
+    }
+    Q = list;
+    TXT = d;
+    document.getElementById('head').textContent = d.head || '問卷';
+    document.title = d.head || '問卷';
+  }
+
+  // 等一個動作，太久就當失敗（網路不好時資料庫會一直等，不會自己報錯）
+  function withTimeout(promise, ms) {
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () { reject(new Error('timeout')); }, ms);
+      promise.then(function (v) { clearTimeout(timer); resolve(v); }, function (e) { clearTimeout(timer); reject(e); });
+    });
+  }
+
+  var A = {}; // 目前的答案
+  var i = -1; // -1 是開頭說明，Q.length 是完成頁
+  var sending = false;
+
+  var body = document.getElementById('body');
+  var next = document.getElementById('next');
+  var back = document.getElementById('back');
+  var prog = document.getElementById('prog');
+
+  // 建立一個元素並放進畫面。文字一律用 textContent，不會把使用者輸入當成 HTML
+  function el(tag, cls, text, parent) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text) e.textContent = text;
+    (parent || body).appendChild(e);
+    return e;
+  }
+
+  // 「其他」有沒有被選（單選看答案本身，複選看答案陣列裡有沒有）
+  function otherChosen(q) {
+    if (!q.other) return false;
+    return q.multi ? (A[q.k] || []).indexOf(q.other) >= 0 : A[q.k] === q.other;
+  }
+
+  // 這一題填好了沒
+  function valid(q) {
+    if (!q) return true;
+    if (q.consent) return A.consent === true;
+    if (q.text) {
+      var v = String(A[q.k] || '').trim();
+      if (!v) return !!q.opt;
+      if (q.email) return isValidEmail(v);
+      return q.tel ? isValidPhone(v) : true;
+    }
+    if (q.multi) {
+      var arr = A[q.k] || [];
+      if (arr.length === 0) return false;
+      // 複選題的「其他」沿用 other 機制，選了就要填內容
+      if (q.other && arr.indexOf(q.other) >= 0) return String(A[q.k + '_other'] || '').trim() !== '';
+      return true;
+    }
+    if (!A[q.k]) return !!q.opt;
+    if (q.other && A[q.k] === q.other) return String(A[q.k + '_other'] || '').trim() !== '';
+    return true;
+  }
+
+
+  // 把答案整理成後端要的格式：複選用頓號接起來，「其他」帶上自己填的字
+  function payload() {
+    var out = {};
+    Q.forEach(function (q) {
+      if (q.consent) return;
+      var v = A[q.k];
+      if (q.multi) {
+        var arr = (v || []).slice();
+        var ot = q.other ? arr.indexOf(q.other) : -1;
+        if (ot >= 0) arr[ot] = q.other + '：' + String(A[q.k + '_other'] || '').trim(); // 複選的「其他」帶上自己填的字
+        v = arr.join('、');
+      }
+      else if (q.other && v === q.other) v = q.other + '：' + String(A[q.k + '_other'] || '').trim();
+      out[q.k] = String(v || '').trim();
+    });
+    return out;
+  }
+
+
+  function goNext() {
+    if (sending || STATE !== 'ready' || STAGE) return;
+    if (i >= Q.length) return;
+    if (i >= 0 && !valid(Q[i])) return;
+    if (i === Q.length - 1) { submit(); return; }
+    i++;
+    render();
+  }
+
+  // 送出：直接在資料庫新增一筆回覆。名單管理用的欄位（狀態、下次聯絡日）一起帶預設值
+  function submit() {
+    sending = true;
+    next.disabled = true;
+    back.disabled = true;
+    next.textContent = '送出中…';
+    var err = document.getElementById('err');
+    if (err) err.textContent = '';
+
+    var col = db.collection('surveys').doc(SURVEY_ID).collection('responses');
+    var ref = col.doc();
+    var doc = {
+      at: firebase.firestore.FieldValue.serverTimestamp(),
+      src: SRC, a: payload(),
+      status: LW.STATUS_LIST[0], next: LW.taipeiDay(1), log: '', lineAdded: false
+    };
+    if (A.consent === true) doc.consent = true;
+    if (LINE_USER) { doc.line = LINE_USER; doc.lineAdded = false; }
+
+    withTimeout(ref.set(doc), 15000).then(function () {
+      RID = ref.id;
+      sending = false;
+      STAGE = (LEGACY && EV) ? 'eval' : 'done';
+      i = Q.length;
+      render();
+    }, function (e) {
+      sending = false;
+      back.disabled = false;
+      next.disabled = false;
+      next.textContent = '再送一次';
+      var box = document.getElementById('err');
+      var closed = e && e.code === 'permission-denied';
+      if (box) box.textContent = closed ? '這份問卷目前沒有開放，沒有辦法送出。' : '送出失敗，請檢查網路後再試一次。';
+    });
+  }
+
+  // 對方回答「要不要往下談」：另外記一筆，後台會顯示在這筆名單上。記不成功也照樣進完成頁
+  function answerIntent(want) {
+    if (sending) return;
+    sending = true;
+    INTENT = want;
+    var ref = db.collection('surveys').doc(SURVEY_ID).collection('intents').doc(RID);
+    var go = function () { sending = false; STAGE = 'done'; render(); };
+    withTimeout(ref.set({ at: firebase.firestore.FieldValue.serverTimestamp(), want: want }), 8000).then(go, go);
+  }
+
+  function optionButton(q, label, parent) {
+    var chosen = q.multi ? (A[q.k] || []).indexOf(label) >= 0 : A[q.k] === label;
+    var b = el('button', 'opt' + (chosen ? ' on' : ''), label, parent);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', chosen ? 'true' : 'false');
+    b.onclick = function () {
+      if (q.multi) {
+        var arr = A[q.k] || (A[q.k] = []);
+        var at = arr.indexOf(label);
+        if (at >= 0) arr.splice(at, 1); else arr.push(label);
+        render();
+      } else {
+        A[q.k] = label;
+        render();
+        // 單選題選完自動跳下一題；選「其他」要先填字，所以不跳
+        // 記住現在是第幾題，避免使用者同時按了「下一題」而連跳兩題
+        var at = i;
+        // 最後一頁不自動跳（跳了就等於直接送出），要自己按「送出」
+        if (!(q.other && label === q.other) && i < Q.length - 1) setTimeout(function () { if (i === at) goNext(); }, 180);
+      }
+    };
+  }
+
+  function lineButton() {
+    if (!LINE_URL) return;
+    var line = el('a', 'line', '加入包租翁 LINE');
+    line.href = LINE_URL;
+    line.target = '_blank'; // 用新分頁開，問卷頁留著
+    line.rel = 'noopener';
+  }
+
+  function render() {
+    body.textContent = '';
+    var shown = Math.max(0, Math.min(i, Q.length));
+    prog.style.width = (Q.length ? shown / Q.length * 100 : 0) + '%';
+    back.style.visibility = (i > 0 && i < Q.length) ? 'visible' : 'hidden';
+
+    if (STATE !== 'ready') {
+      var msg = {
+        loading: ['讀取中…', ''],
+        closed: ['這份問卷已經關閉', '謝謝您，這份問卷目前沒有開放填寫。'],
+        error: ['讀取失敗', '請檢查網路後重新整理頁面。'],
+        setup: ['系統還沒設定完成', '請稍後再試。']
+      }[STATE];
+      el('div', 'q', msg[0]);
+      if (msg[1]) el('p', '', msg[1]);
+      next.style.visibility = 'hidden';
+      back.style.visibility = 'hidden';
+      return;
+    }
+
+    if (i < 0) {
+      if (TXT.introTitle) el('div', 'q', TXT.introTitle);
+      if (TXT.introText) el('p', '', TXT.introText);
+      if (TXT.introHint) el('p', 'hint', TXT.introHint.replace('{n}', String(TOTAL)));
+      next.textContent = '開始';
+      next.disabled = false;
+      next.style.visibility = 'visible';
+      return;
+    }
+
+    if (STAGE === 'eval') {
+      // 自動簡易評估：照 eval.js 的規則，把符合的建議列出來，再問要不要往下談
+      prog.style.width = '100%';
+      next.style.visibility = 'hidden';
+      var ans = payload();
+      el('div', 'q', EV.title);
+      el('p', '', EV.lead);
+      var box = el('div', 'evbox');
+      var n = 0;
+      EV.rules.forEach(function (r) {
+        var hit = false;
+        try { hit = r.when(ans) === true; } catch (e) { hit = false; }
+        if (hit) { el('p', '', r.text, box); n++; }
+      });
+      if (!n) el('p', '', EV.fallback, box);
+      el('div', 'q', EV.askTitle);
+      el('p', '', EV.askText);
+      var yes = el('button', 'line', EV.yes);
+      yes.type = 'button';
+      yes.onclick = function () { answerIntent('yes'); };
+      var no = el('button', 'line ghost', EV.no);
+      no.type = 'button';
+      no.onclick = function () { answerIntent('no'); };
+      return;
+    }
+
+    if (STAGE === 'done') {
+      prog.style.width = '100%';
+      next.style.visibility = 'hidden';
+      el('div', 'q', TXT.doneTitle || '收到了，謝謝您！');
+      if (INTENT && EV) {
+        el('p', '', INTENT === 'yes' ? EV.yesDone : EV.noDone);
+      } else if (TXT.doneText) {
+        el('p', '', TXT.doneText);
+      }
+      if (TXT.doneHint) el('p', 'hint', TXT.doneHint);
+      if (TXT.line) lineButton();
+      return;
+    }
+
+    var q = Q[i];
+    var label = q.consent ? '送出前' : '第 ' + (i + 1) + ' / ' + TOTAL + ' 題';
+    if (q.multi) label += '（可以選很多個）';
+    if (q.opt) label += '（可以跳過）';
+    el('div', 'step', label);
+    el('div', 'q', q.t);
+
+    if (q.rating) {
+      // 1～5 分，橫排五顆按鈕
+      var rate = el('div', 'rate');
+      q.o.forEach(function (o) { optionButton(q, o, rate); });
+      el('p', 'hint', q.hint || '1 分最低，5 分最高。');
+    } else if (q.o) {
+      q.o.forEach(function (o) { optionButton(q, o); });
+      if (q.other) {
+        optionButton(q, q.other);
+        if (otherChosen(q)) {
+          var ot = el('input', 'txt');
+          ot.type = 'text';
+          ot.maxLength = 30;
+          ot.placeholder = '請填寫';
+          ot.setAttribute('aria-label', q.t + ' ' + q.other);
+          ot.value = A[q.k + '_other'] || '';
+          ot.oninput = function () { A[q.k + '_other'] = ot.value; next.disabled = !valid(q); };
+          ot.onkeydown = function (ev) { if (ev.key === 'Enter') goNext(); };
+          ot.focus();
+        }
+      }
+      if (q.hint) el('p', 'hint', q.hint); // 選擇題也可以有提示
+    }
+
+    if (q.text) {
+      var t = el(q.long ? 'textarea' : 'input', 'txt');
+      if (!q.long) t.type = q.tel ? 'tel' : (q.email ? 'email' : 'text');
+      t.maxLength = q.tel ? 14 : (q.max || 30);
+      t.placeholder = q.ph || '';
+      t.setAttribute('aria-label', q.t);
+      if (q.tel) t.setAttribute('inputmode', 'tel');
+      t.value = A[q.k] || '';
+      var terr = null;
+      t.oninput = function () {
+        A[q.k] = t.value;
+        next.disabled = !valid(q);
+        if (terr) terr.textContent = '';
+      };
+      if (!q.long) t.onkeydown = function (ev) { if (ev.key === 'Enter') goNext(); }; // 長文字題的 Enter 是換行
+      if (q.hint) el('p', 'hint', q.hint);
+      if (q.tel) {
+        terr = el('p', 'err', '');
+        t.onblur = function () {
+          var v = String(A[q.k] || '').trim();
+          terr.textContent = (v && !isValidPhone(v)) ? '請填手機或市話號碼，例如 0912345678' : '';
+        };
+      }
+      t.focus();
+    }
+
+    if (q.consent) {
+      var lab = el('label', 'consent');
+      var c = el('input', '', '', lab);
+      c.type = 'checkbox';
+      c.checked = A.consent === true;
+      c.onchange = function () { A.consent = c.checked; next.disabled = !valid(q); };
+      el('span', '', CONSENT_TEXT, lab);
+      var e = el('p', 'err', '');
+      e.id = 'err';
+    }
+
+    // 沒有個資同意頁的問卷，最後一題就是送出，錯誤訊息也顯示在這一頁
+    if (i === Q.length - 1 && !q.consent) {
+      var e2 = el('p', 'err', '');
+      e2.id = 'err';
+    }
+    next.style.visibility = 'visible';
+    next.textContent = (i === Q.length - 1) ? '送出' : '下一題';
+    next.disabled = !valid(q);
+  }
+
+  next.onclick = goNext;
+  back.onclick = function () {
+    if (sending || STAGE) return;
+    if (i > 0) { i--; render(); }
+  };
+
+  // ===== 開始：連資料庫、讀問卷內容 =====
+  render();
+  db = LW.db();
+  if (!db) { STATE = 'setup'; render(); return; }
+  if (!LEGACY && !/^[a-z0-9]{3,12}$/.test(SURVEY_ID)) { STATE = 'closed'; render(); return; }
+  withTimeout(db.collection('surveys').doc(SURVEY_ID).get(), 6000).then(function (snap) {
+    var data = snap.exists ? snap.data() : null;
+    if (LEGACY) {
+      applyDef(LW.legacyDef(data ? data.def : null));
+    } else {
+      if (!data || data.state !== '上線' || !data.def || !data.def.q || !data.def.q.length) { STATE = 'closed'; render(); return; }
+      applyDef(data.def);
+    }
+    STATE = 'ready';
+    render();
+  }, function () {
+    // 讀不到：內建問卷用寫好的預設內容照常開，其他問卷顯示讀取失敗
+    if (LEGACY) { applyDef(LW.defaultDef()); STATE = 'ready'; } else { STATE = 'error'; }
+    render();
+  });
+
+  // 從 LINE 裡面打開、而且 config.js 有填 LIFF ID 時，記下對方的 LINE 名稱和 userId。拿不到就算了，不影響填問卷
+  var LIFF_ID = String(window.LAOWU_LIFF_ID || '');
+  if (LIFF_ID && /Line\//i.test(navigator.userAgent)) {
+    var s = document.createElement('script');
+    s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; // ⚠️ 請對照 LINE 官方文件確認 LIFF SDK 的網址和用法
+    s.onload = function () {
+      try {
+        window.liff.init({ liffId: LIFF_ID }).then(function () {
+          if (!window.liff.isLoggedIn()) return null;
+          return window.liff.getProfile();
+        }).then(function (p) {
+          if (p && p.userId) LINE_USER = { id: String(p.userId).slice(0, 64), name: String(p.displayName || '').slice(0, 100) };
+        }).catch(function () {});
+      } catch (e) {}
+    };
+    document.head.appendChild(s);
+  }
+})();
+</script>
+</body>
+</html>
