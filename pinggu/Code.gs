@@ -22,6 +22,8 @@ var MAX_BODY_CHARS = 20000;
 var CASE_COUNTER_KEY = 'CASE_COUNTER';
 var CASE_START = 100000; // 第一個案號是 100000，之後遞增，6 位數字。
 var ADMIN_TOKEN_MIN = 16;
+// 查詢頁網址：LINE 自動回覆的訊息裡會附上。網站搬家時這裡要一起改。
+var QUERY_URL = 'https://aihong-lab.github.io/maxhouseindex2/pinggu/query.html';
 // 頻率限制（用 CacheService 計數，不是精確值，擋的是大量亂試）。
 var MAX_SUBMITS_PER_MINUTE = 30;      // 全站每分鐘最多新增幾筆問卷，超過回 busy
 
@@ -199,7 +201,7 @@ function handleQuestionnaire_(d) {
   // 推播感謝：有驗證過的 LINE userId 且已設定 Token 才推，失敗不影響送出成功。
   if (lineUserId) {
     try {
-      pushLine_(lineUserId, '感謝您的填寫，您的案號為 ' + caseNo + '。');
+      pushLine_(lineUserId, caseMessage_(d.name, caseNo, d.phone, ''));
     } catch (err3) {
       console.error('push failed: ' + err3);
     }
@@ -508,9 +510,24 @@ function answerLineText_(text, userId) {
     var q = queryCase_(m[1], m[2]);
     if (q.locked) return '查詢次數太多，請稍後再試。';
     if (!q.found) return '查不到，請確認案號和電話後再試。';
-    return '您的案號為 ' + q.found.caseNo + '，目前狀態為：' + q.found.status + '。';
+    return caseMessage_(q.found['稱呼'], q.found.caseNo, q.found['電話'], q.found.status);
   }
   return '';
+}
+
+// LINE 上回給填寫人的確認訊息。status 有值才多列一行目前狀態。
+function caseMessage_(name, caseNo, phone, status) {
+  var n = String(name || '').replace(/^'/, '').replace(/[\r\n]/g, ' ').trim().slice(0, 60);
+  var lines = [
+    (n ? n + ' ' : '') + '您好，感謝您填寫老屋簡易評估。',
+    '您的案號：' + caseNo,
+    '您填寫的電話：' + normalizePhone_(phone)
+  ];
+  if (status) lines.push('目前狀態：' + status);
+  lines.push('');
+  lines.push('之後可以用案號和電話查詢進度：');
+  lines.push(QUERY_URL);
+  return lines.join('\n');
 }
 
 function lineToken_() {

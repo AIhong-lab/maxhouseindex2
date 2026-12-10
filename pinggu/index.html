@@ -243,7 +243,7 @@
 
     </main>
 
-    <script src="config.js?v=3"></script>
+    <script src="config.js?v=4"></script>
     <script>
       /* 網址和 LINE 設定在 config.js，部署時改那個檔案就好。
          同意文字改了，CONSENT_VERSION 要和 Code.gs 一起改。 */
@@ -252,6 +252,7 @@
         APPS_SCRIPT_URL: SITE.APPS_SCRIPT_URL || '',
         LINE_URL: SITE.LINE_URL || 'https://line.me/R/ti/p/@kev7865s',
         LIFF_ID: SITE.LIFF_ID || '',
+        LINE_AUTO_REPLY: SITE.LINE_AUTO_REPLY === true,
         CONSENT_VERSION: 'v2026-12-10',
         CONSENT_TEXT: '蒐集者：包租翁（MAX HOUSE）。\n蒐集目的：回覆您這次的老屋簡易評估、安排後續諮詢，以及與您聯繫確認相關事項。\n資料類別：您在本問卷填寫的稱呼、電話、LINE ID、房屋地址，以及您對房屋狀況與需求的回答。\n保存期間：自您送出問卷起保存 1 年，期間屆滿後刪除。\n儲存地區：您的資料會寫入 Google 試算表保存；Google 試算表服務的伺服器可能位於台灣或台灣以外地區。\n使用方式：您的資料僅供上述目的使用，不會提供給與上述目的無關的第三方。\n您的權利：您可以透過包租翁 LINE 官方帳號（LINE ID：@kev7865s）與我們聯絡，要求查詢或閱覽、提供複製本、補充或更正、停止蒐集、處理或利用，或刪除您的個人資料。\n不提供的影響：如果您不提供稱呼和聯絡方式，我們就無法與您聯繫安排後續諮詢。'
       };
@@ -656,6 +657,19 @@
             line.target = '_blank';
             line.rel = 'noopener';
             line.textContent = '加入包租翁 LINE';
+            /* LINE 自動回覆開啟時：按鈕會打開 LINE 聊天室並帶入「案號 電話」，
+               對方按送出就會收到確認訊息。 */
+            var oa = (CONFIG.LINE_URL.match(/@[A-Za-z0-9._-]+/) || [''])[0];
+            var phoneDigits = String(a.phone || '').replace(/[^0-9]/g, '');
+            if (CONFIG.LINE_AUTO_REPLY && caseNo && oa && phoneDigits) {
+              line.href = 'https://line.me/R/oaMessage/' + encodeURIComponent(oa) + '/?' + encodeURIComponent(caseNo + ' ' + phoneDigits);
+              line.textContent = '用 LINE 收下案號';
+              var tip = document.createElement('div');
+              tip.className = 'q-hint';
+              tip.style.marginTop = '12px';
+              tip.textContent = '按下面的按鈕會打開 LINE，並帶入您的案號和電話，按「傳送」就會收到確認訊息。';
+              box.appendChild(tip);
+            }
             row.appendChild(line);
             box.appendChild(row);
           }

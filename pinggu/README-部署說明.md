@@ -113,3 +113,24 @@
 - 從 GitHub Pages 跨網域送到 `/exec`。
 - LINE 內建瀏覽器、iPhone、Android 實機。
 - LINE Webhook、回覆、推播、LIFF 和 ID token 驗證。LINE Developers 的「Verify」按鈕對 Apps Script 有時會顯示錯誤，請以實際傳「查詢」有沒有回覆為準。
+
+## LINE 自動回覆確認訊息
+
+填寫人會在 LINE 收到這樣的訊息（文字在 `Code.gs` 的 `caseMessage_`，是草稿）：
+
+```
+王先生 您好，感謝您填寫老屋簡易評估。
+您的案號：100002
+您填寫的電話：0912345678
+
+之後可以用案號和電話查詢進度：
+（查詢頁網址）
+```
+
+有兩條路會送出這則訊息：
+
+1. 在 LINE 裡用 LIFF 連結打開問卷的人：送出後由官方帳號主動推播（算在官方帳號每月的訊息則數裡）。對方要是官方帳號的好友才收得到。
+2. 其他人：完成頁的 LINE 按鈕會打開聊天室並帶入「案號 電話」，對方按傳送後由 Webhook 回覆（回覆不算訊息則數）。
+
+第 2 條路要 C 段的 Webhook 設定好，再把 `config.js` 的 `LINE_AUTO_REPLY` 改成 `true`，並把三個頁面的 `config.js?v=` 數字加 1。
+沒開之前，完成頁的按鈕只是一般的加好友連結。查詢頁網址寫在 `Code.gs` 的 `QUERY_URL`，網站搬家時要一起改。
