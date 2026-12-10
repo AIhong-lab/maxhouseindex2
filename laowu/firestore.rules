@@ -1,0 +1,48 @@
+rules_version = '2';
+// 老屋簡易評估｜Firestore 安全性規則
+// 部署：Firebase 控制台 → Firestore Database → 規則 → 把「這一段 match /surveys 的內容」加進現有規則裡再發布。
+// 如果這個 Firebase 專案還有別的網站在用（例如 MAX 工具箱），不要整份蓋掉，原本的 match /users 那些要留著。
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 後台管理員：只有這些 Google 帳號登入後才能看名單、改問卷。要加人就加在這個清單裡。
+    function isLaowuAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['rickex.hong@gmail.com'];
+    }
+
+    match /surveys/{sid} {
+      // 問卷內容：知道代號的人可以讀一份（填問卷要用）；列出全部、新增修改刪除只有管理員可以
+      allow get: if true;
+      allow list, write: if isLaowuAdmin();
+
+      // 回覆：任何人只能「新增」，而且格式要對；讀、改、刪只有管理員可以
+      match /responses/{rid} {
+        allow create: if rid.size() >= 16 && rid.size() <= 40
+          && request.resource.data.keys().hasOnly(['at', 'src', 'a', 'consent', 'line', 'status', 'next', 'log', 'lineAdded'])
+          && request.resource.data.keys().hasAll(['at', 'src', 'a', 'status', 'next', 'log', 'lineAdded'])
+          && request.resource.data.at == request.time
+          && request.resource.data.a is map && request.resource.data.a.size() <= 80
+          && request.resource.data.src is string && request.resource.data.src.size() <= 20
+          && request.resource.data.status == '新進'
+          && request.resource.data.next is string && request.resource.data.next.size() <= 10
+          && request.resource.data.log == ''
+          && request.resource.data.lineAdded == false
+          && (!('consent' in request.resource.data) || request.resource.data.consent == true)
+          && (!('line' in request.resource.data) || (request.resource.data.line is map && request.resource.data.line.size() <= 2))
+          && (sid == 'laowu' || get(/databases/$(database)/documents/surveys/$(sid)).data.state == '上線');
+        allow read, update, delete: if isLaowuAdmin();
+      }
+
+      // 「要不要往下談」的回答：任何人只能新增一次，讀和刪只有管理員可以
+      match /intents/{rid} {
+        allow create: if rid.size() >= 16 && rid.size() <= 40
+          && request.resource.data.keys().hasOnly(['at', 'want'])
+          && request.resource.data.at == request.time
+          && request.resource.data.want in ['yes', 'no'];
+        allow read, delete: if isLaowuAdmin();
+      }
+    }
+  }
+}

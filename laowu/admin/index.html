@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<!-- 老屋簡易評估｜後台（GitHub 版）。用 Google 帳號登入，資料直接讀寫 Firebase 資料庫。
+     誰能進後台由 firestore.rules 裡的管理員清單決定。畫面上的字一律用 textContent 放，不會把名單內容當成 HTML。 -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>老屋評估後台</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 16px/1.5 system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    background: #eef1ee; color: #1b1f1c;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .app { max-width: 720px; margin: 0 auto; min-height: 100%; background: #fff; display: flex; flex-direction: column; }
+  .head { background: #1f6f5c; color: #fff; padding: 12px 16px; display: flex; align-items: center; gap: 8px; position: sticky; top: 0; z-index: 5; }
+  .head b { flex: 1; font-size: 18px; }
+  .head button { background: rgba(255,255,255,.16); color: #fff; border: 0; border-radius: 8px; min-height: 40px; padding: 6px 12px; cursor: pointer; }
+  .tabs { display: flex; border-bottom: 1px solid #dfe5df; background: #fff; position: sticky; top: 64px; z-index: 4; }
+  .tabs button { flex: 1; min-height: 48px; background: none; border: 0; border-bottom: 3px solid transparent; cursor: pointer; color: #566058; padding: 6px 2px; font-size: 15px; }
+  .tabs button.on { color: #1f6f5c; border-bottom-color: #1f6f5c; font-weight: 700; }
+  .main { flex: 1; padding: 14px 14px 40px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+  .stat { background: #f4f6f4; border-radius: 10px; padding: 8px 12px; min-width: 88px; }
+  .stat i { display: block; font-style: normal; font-size: 13px; color: #566058; }
+  .stat b { font-size: 20px; }
+  .tools { display: flex; gap: 8px; margin: 0 0 12px; }
+  .txt, select.txt, textarea.txt { width: 100%; min-height: 46px; padding: 10px 12px; border: 2px solid #cbd3cc; border-radius: 10px; background: #fff; }
+  textarea.txt { min-height: 84px; resize: vertical; }
+  .card { display: block; width: 100%; text-align: left; background: #fff; border: 2px solid #dfe5df; border-radius: 12px; padding: 12px 14px; margin: 0 0 10px; cursor: pointer; }
+  .card:hover { border-color: #1f6f5c; }
+  .card .top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .card .nm { font-weight: 700; font-size: 18px; }
+  .card .sub { color: #566058; font-size: 14px; margin-top: 4px; overflow-wrap: anywhere; }
+  .chip { display: inline-block; font-size: 13px; padding: 2px 9px; border-radius: 999px; background: #e6f3ee; color: #17574a; white-space: nowrap; }
+  .chip.new { background: #fdf1d3; color: #7a5200; }
+  .chip.done { background: #eceeec; color: #566058; }
+  .chip.line { background: #dff5e1; color: #116b22; }
+  .chip.late { background: #fde4e1; color: #9b1c12; }
+  .empty { color: #566058; text-align: center; padding: 40px 10px; }
+  .btn { min-height: 46px; padding: 10px 16px; border: 0; border-radius: 10px; background: #1f6f5c; color: #fff; font-weight: 700; cursor: pointer; }
+  .btn.ghost { background: #eef1ee; color: #1b1f1c; font-weight: 400; }
+  .btn.small { min-height: 40px; padding: 6px 12px; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
+  .login { max-width: 360px; margin: 0 auto; padding: 60px 18px; }
+  .login h1 { font-size: 22px; margin: 0 0 16px; }
+  .err { color: #b3261e; font-size: 15px; min-height: 1.5em; margin: 8px 0; }
+  .ok { color: #116b22; font-size: 15px; min-height: 1.5em; margin: 8px 0; }
+  .sheet { position: fixed; inset: 0; background: #fff; z-index: 10; overflow-y: auto; display: none; }
+  .sheet.on { display: block; }
+  .sheet .in { max-width: 720px; margin: 0 auto; padding: 0 14px 60px; }
+  .sheet .bar { position: sticky; top: 0; background: #fff; display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #dfe5df; z-index: 2; }
+  .sheet .bar b { flex: 1; font-size: 19px; }
+  h2 { font-size: 16px; margin: 22px 0 8px; color: #1f6f5c; }
+  dl { margin: 0; display: grid; grid-template-columns: 6.5em 1fr; gap: 6px 10px; }
+  dt { color: #566058; }
+  dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+  label.f { display: block; margin: 12px 0 4px; color: #566058; font-size: 14px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .log { background: #f4f6f4; border-radius: 10px; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 2.5em; }
+  .chat { background: #f4f6f4; border-radius: 10px; padding: 10px; margin: 8px 0; max-height: 320px; overflow-y: auto; }
+  .msg { max-width: 82%; margin: 6px 0; padding: 8px 10px; border-radius: 10px; background: #fff; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.out { margin-left: auto; background: #d9f0e6; }
+  .msg small { display: block; color: #566058; font-size: 12px; }
+  .check { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+  .check input { width: 22px; height: 22px; }
+  .note { color: #566058; font-size: 14px; margin: 6px 0; }
+  a { color: #1f6f5c; }
+  /* 問卷平台 */
+  .tabs.sub { position: static; margin: 0 -14px 14px; }
+  .qcard { border: 2px solid #dfe5df; border-radius: 12px; padding: 12px 14px; margin: 0 0 12px; }
+  .qtop { display: flex; align-items: center; gap: 10px; }
+  .qtop b { flex: 1; }
+  .qtop select { width: auto; min-width: 8em; }
+  .chart { border: 2px solid #dfe5df; border-radius: 12px; padding: 12px 14px; margin: 0 0 12px; }
+  .chart h3 { font-size: 16px; margin: 0 0 4px; overflow-wrap: anywhere; }
+  .bars { display: grid; grid-template-columns: minmax(5em, 34%) 1fr auto; gap: 8px 10px; align-items: center; margin-top: 8px; }
+  .brow { display: contents; }
+  .blab { font-size: 14px; overflow-wrap: anywhere; }
+  .btrack { height: 14px; background: #eef1ee; border-radius: 4px; }
+  .btrack i { display: block; height: 100%; background: #1f6f5c; border-radius: 0 4px 4px 0; min-width: 0; }
+  .bval { font-size: 14px; color: #1b1f1c; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .cols { display: flex; align-items: flex-end; gap: 2px; height: 150px; margin-top: 10px; border-bottom: 1px solid #cbd3cc; padding-bottom: 20px; position: relative; }
+  .col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; min-width: 0; }
+  .col i { display: block; width: 70%; max-width: 28px; background: #1f6f5c; border-radius: 4px 4px 0 0; }
+  .col .cv { font-size: 12px; color: #1b1f1c; }
+  .col .cl { position: absolute; bottom: -19px; font-size: 11px; color: #566058; white-space: nowrap; }
+  .tablewrap { overflow: auto; max-height: 70vh; border: 1px solid #dfe5df; border-radius: 10px; margin-bottom: 10px; }
+  table { border-collapse: collapse; font-size: 14px; min-width: 100%; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid #eef1ee; text-align: left; vertical-align: top; max-width: 18em; min-width: 5em; overflow-wrap: anywhere; white-space: pre-wrap; }
+  th { position: sticky; top: 0; background: #f4f6f4; white-space: normal; }
+  .qr canvas { width: 220px; height: 220px; max-width: 100%; border: 1px solid #dfe5df; border-radius: 8px; display: block; margin-bottom: 10px; }
+  a.btn { display: inline-flex; align-items: center; }
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<div class="sheet" id="sheet"><div class="in" id="sheetIn"></div></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<script src="../config.js"></script>
+<script src="../shared.js"></script>
+<script src="qrcode.js"></script>
+<script>
+(function () {
+  var LW = window.LAOWU;
+  var app = document.getElementById('app');
+  var sheet = document.getElementById('sheet');
+  var sheetIn = document.getElementById('sheetIn');
+
+  var TOKEN = '';      // 沒有用到，只是讓呼叫的寫法一致
+  var USER = null;     // 登入的 Google 帳號
+  var D = null;        // 名單資料
+  var TAB = 'sv';      // sv / today / all / set
+  var SV = { baseUrl: '', surveys: [] }; // 問卷清單
+  var FILTER = '';     // 名單的狀態篩選
+  var SEARCH = '';
+  var H = {};          // 標題 → 欄位位置
+  var db = null;
+
+  // 名單的欄位。前 15 欄是問卷答案，後面是追蹤用的
+  var HEADERS = ['填寫時間', '縣市', '地址', '屋齡', '房屋類型', '坪數', '目前使用', '想了解', '與房子的關係', '稱呼', '電話', 'LINE ID',
+    '想怎麼聊', '方便時段', '個資同意', '狀態', '下次聯絡日', '聯絡紀錄', '已加 LINE', '來源', '從哪裡知道'];
+
+  // 建立元素。文字一律用 textContent
+  function el(tag, cls, text, parent) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null && text !== '') e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+
+
+  // ===== 資料庫動作。名字沿用之前後端函式的名字，畫面的程式用 call(名字, [TOKEN, 參數…]) 呼叫 =====
+  function responses(id) { return db.collection('surveys').doc(id).collection('responses'); }
+  function intents(id) { return db.collection('surveys').doc(id).collection('intents'); }
+  function ms(t) { return t && t.toMillis ? t.toMillis() : 0; }
+  function countOf(query) {
+    if (typeof query.count === 'function') return query.count().get().then(function (s) { return s.data().count; });
+    return query.get().then(function (s) { return s.size; });
+  }
+
+  var API = {
+    // 名單：內建問卷的所有回覆，加上每個人「要不要往下談」的回答
+    adminGetData: function () {
+      return Promise.all([responses(LW.LEGACY_ID).orderBy('at').get(), intents(LW.LEGACY_ID).get()]).then(function (r) {
+        var want = {};
+        r[1].forEach(function (d) { want[d.id] = d.data().want; });
+        var keyOf = {};
+        Object.keys(LW.LEGACY_MAP).forEach(function (k) { keyOf[LW.LEGACY_MAP[k]] = k; });
+        var leads = r[0].docs.map(function (d) {
+          var x = d.data();
+          var a = x.a || {};
+          var v = HEADERS.map(function (h) {
+            if (h === '填寫時間') return LW.fmtTime(ms(x.at));
+            if (h === '個資同意') return x.consent ? '同意' : '';
+            if (h === '狀態') return String(x.status || '');
+            if (h === '下次聯絡日') return String(x.next || '');
+            if (h === '聯絡紀錄') return String(x.log || '');
+            if (h === '已加 LINE') return x.lineAdded ? '是' : '';
+            if (h === '來源') return String(x.src || '');
+            return String(a[keyOf[h]] || '');
+          });
+          return { id: d.id, ts: ms(x.at), phone: String(a.phone || '').replace(/\D/g, ''), v: v, line: x.line || null, intent: want[d.id] || '' };
+        });
+        return { today: LW.taipeiDay(0), headers: HEADERS, statusList: LW.STATUS_LIST, statusDone: LW.STATUS_DONE, leads: leads };
+      });
+    },
+
+    // 改一筆名單的狀態、下次聯絡日、已加 LINE，並在聯絡紀錄加一行
+    adminUpdateLead: function (id, patch) {
+      if (LW.STATUS_LIST.indexOf(patch.status) === -1) return Promise.reject(new Error('狀態不在選項裡。'));
+      if (patch.next && !/^\d{4}-\d{2}-\d{2}$/.test(patch.next)) return Promise.reject(new Error('下次聯絡日格式不對。'));
+      var note = String(patch.note || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+      var ref = responses(LW.LEGACY_ID).doc(id);
+      return db.runTransaction(function (tx) {
+        return tx.get(ref).then(function (snap) {
+          if (!snap.exists) throw new Error('找不到這筆名單（可能已被刪除），請按「重新整理」再試。');
+          var log = String(snap.data().log || '');
+          if (note) {
+            var day = LW.taipeiDay(0).split('-');
+            var line = Number(day[1]) + '/' + Number(day[2]) + ' ' + note;
+            log = log ? log + '\n' + line : line;
+          }
+          tx.update(ref, { status: patch.status, next: patch.next || '', log: log, lineAdded: patch.lineAdded === true });
+        });
+      }).then(function () { return { ok: true }; });
+    },
+
+    // 問卷清單（內建的排第一），附回覆數和最後回覆時間
+    adminListSurveys: function () {
+      return db.collection('surveys').get().then(function (snap) {
+        var cards = [{ id: LW.LEGACY_ID, name: LW.LEGACY_NAME, state: '上線', legacy: true, questions: LW.defaultDef().q.length }];
+        snap.forEach(function (d) {
+          var x = d.data();
+          if (d.id === LW.LEGACY_ID || !x.def || !x.def.q) return;
+          cards.push({ id: d.id, name: String(x.name || ''), state: String(x.state || ''), legacy: false, questions: x.def.q.length, created: ms(x.createdAt) });
+        });
+        cards.sort(function (p, q) { return (q.legacy ? 1 : 0) - (p.legacy ? 1 : 0) || (p.created || 0) - (q.created || 0); });
+        return Promise.all(cards.map(function (c) {
+          return Promise.all([countOf(responses(c.id)), responses(c.id).orderBy('at', 'desc').limit(1).get()]).then(function (r) {
+            c.count = r[0];
+            c.last = r[1].empty ? '' : LW.fmtTime(ms(r[1].docs[0].data().at));
+            return c;
+          });
+        }));
+      }).then(function (cards) {
+        return { baseUrl: new URL('../', location.href).href.split('?')[0], surveys: cards };
+      });
+    },
+
+    // 一份問卷的內容和回覆（統計、回覆清單、匯出、編輯都用這一包）。最多載入最新的 5000 筆
+    adminGetResponses: function (id) {
+      var sref = db.collection('surveys').doc(id);
+      return Promise.all([sref.get(), responses(id).orderBy('at').limitToLast(5000).get(), countOf(responses(id))]).then(function (r) {
+        var x = r[0].exists ? r[0].data() : null;
+        var legacy = id === LW.LEGACY_ID;
+        if (!legacy && (!x || !x.def)) throw new Error('找不到這份問卷。');
+        var def = legacy ? LW.legacyDef(x ? x.def : null) : x.def;
+        var titles = (x && x.titles) || {};
+        var columns = [{ k: '_time', t: '填寫時間' }, { k: '_src', t: '來源' }];
+        var seen = {};
+        def.q.forEach(function (q) { columns.push({ k: q.k, t: q.t }); seen[q.k] = true; });
+        var docs = r[1].docs.map(function (d) { return d.data(); });
+        docs.forEach(function (d) {
+          Object.keys(d.a || {}).forEach(function (k) {
+            if (!seen[k]) { seen[k] = true; columns.push({ k: k, t: (titles[k] || k) + '（已刪除的題目）' }); }
+          });
+        });
+        if (def.consent) columns.push({ k: '_consent', t: '個資同意' });
+        if (legacy) columns.push({ k: '_status', t: '狀態' }, { k: '_next', t: '下次聯絡日' }, { k: '_log', t: '聯絡紀錄' });
+        var rows = docs.map(function (d) {
+          var a = d.a || {};
+          return columns.map(function (c) {
+            if (c.k === '_time') return LW.fmtTime(ms(d.at));
+            if (c.k === '_src') return String(d.src || '');
+            if (c.k === '_consent') return d.consent ? '同意' : '';
+            if (c.k === '_status') return String(d.status || '');
+            if (c.k === '_next') return String(d.next || '');
+            if (c.k === '_log') return String(d.log || '');
+            return String(a[c.k] === undefined || a[c.k] === null ? '' : a[c.k]);
+          });
+        });
+        return { id: id, name: legacy ? LW.LEGACY_NAME : String(x.name || ''), legacy: legacy, def: def, columns: columns, rows: rows, total: r[2] };
+      });
+    },
+
+    // 儲存問卷。id 是空字串代表新建。內建問卷只存文字的修改
+    adminSaveSurvey: function (id, payload) {
+      var now = firebase.firestore.FieldValue.serverTimestamp();
+      if (id === LW.LEGACY_ID) {
+        return db.collection('surveys').doc(id).set({ name: LW.LEGACY_NAME, state: '上線', def: LW.legacyDef(payload.def), updatedAt: now }, { merge: true })
+          .then(function () { return { ok: true, id: id }; });
+      }
+      var name = LW.str(payload.name, LW.LIMIT.NAME);
+      if (!name) return Promise.reject(new Error('請幫問卷取個名稱。'));
+      var sid = id;
+      if (!sid) {
+        var bytes = new Uint8Array(3);
+        crypto.getRandomValues(bytes);
+        sid = 's' + Array.prototype.map.call(bytes, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+      }
+      var ref = db.collection('surveys').doc(sid);
+      return ref.get().then(function (snap) {
+        if (id && !snap.exists) throw new Error('找不到這份問卷，請按「重新整理」再試。');
+        if (!id && snap.exists) throw new Error('代號剛好重複了，請再按一次。');
+        var prev = snap.exists ? snap.data() : null;
+        var def = LW.sanitizeDef(payload.def, prev ? prev.def : null);
+        if (!def.head) def.head = name;
+        var titles = (prev && prev.titles) || {};
+        def.q.forEach(function (q) { titles[q.k] = q.t; }); // 記住每個題目代號的標題，題目刪掉後回覆清單還認得
+        var data = { name: name, def: def, titles: titles, updatedAt: now };
+        if (!prev) { data.state = '上線'; data.createdAt = now; }
+        return ref.set(data, { merge: true });
+      }).then(function () { return { ok: true, id: sid }; });
+    },
+
+    adminSetSurveyState: function (id, on) {
+      if (id === LW.LEGACY_ID) return Promise.reject(new Error('內建的老屋簡易評估不能關閉。'));
+      return db.collection('surveys').doc(id).update({ state: on ? '上線' : '關閉' }).then(function () { return { ok: true }; });
+    },
+
+    // 刪除問卷：連同它的回覆一起刪掉
+    adminDeleteSurvey: function (id) {
+      if (id === LW.LEGACY_ID) return Promise.reject(new Error('內建的老屋簡易評估不能刪除。'));
+      function wipe(col) {
+        return col.limit(300).get().then(function (snap) {
+          if (snap.empty) return null;
+          var batch = db.batch();
+          snap.forEach(function (d) { batch.delete(d.ref); });
+          return batch.commit().then(function () { return wipe(col); });
+        });
+      }
+      return wipe(responses(id)).then(function () { return wipe(intents(id)); })
+        .then(function () { return db.collection('surveys').doc(id).delete(); })
+        .then(function () { return { ok: true }; });
+    }
+  };
+
+  // 呼叫上面的動作。args 的第一個是 TOKEN（沒用到），其餘才是參數
+  function call(name, args, ok, fail) {
+    var p;
+    try { p = API[name].apply(null, args.slice(1)); } catch (e) { p = Promise.reject(e); }
+    p.then(ok, function (e) {
+      var msg = e && e.code === 'permission-denied' ? '這個帳號沒有後台權限。' : String((e && e.message) || '連線失敗，請再試一次。');
+      if (fail) fail(msg);
+    });
+  }
+
+  // ===== 登入 =====
+  function renderLogin(message) {
+    app.textContent = '';
+    var box = el('div', 'login', '', app);
+    el('h1', '', '老屋評估後台', box);
+    el('p', 'note', '請用有後台權限的 Google 帳號登入。', box);
+    var err = el('p', 'err', message || '', box);
+    var go = el('button', 'btn', '用 Google 帳號登入', box);
+    go.type = 'button';
+    go.style.width = '100%';
+    go.onclick = function () {
+      err.textContent = '';
+      var provider = new firebase.auth.GoogleAuthProvider();
+      firebase.auth().signInWithPopup(provider).catch(function (e) {
+        // 有些手機瀏覽器會擋彈出視窗，改用整頁跳轉的方式登入
+        if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) {
+          return firebase.auth().signInWithRedirect(provider);
+        }
+        if (e && e.code === 'auth/popup-closed-by-user') return null;
+        err.textContent = '登入失敗：' + ((e && e.message) || '請再試一次。');
+        return null;
+      });
+    };
+  }
+
+  // ===== 讀資料 =====
+  function load(after) {
+    if (!D) { app.textContent = ''; el('p', 'empty', '讀取中…', app); }
+    function fail(msg) {
+      app.textContent = '';
+      el('p', 'empty', msg, app);
+      var b = el('button', 'btn', '再試一次', app);
+      b.style.margin = '0 auto';
+      b.style.display = 'block';
+      b.onclick = function () { load(); };
+      // 登入的帳號沒有權限時，讓他可以登出換帳號
+      var o = el('button', 'btn ghost', '登出，換一個帳號', app);
+      o.style.margin = '10px auto';
+      o.style.display = 'block';
+      o.onclick = function () { firebase.auth().signOut(); };
+    }
+    call('adminGetData', [TOKEN], function (res) {
+      // 名單讀完接著讀問卷清單，兩包都到了才畫畫面
+      call('adminListSurveys', [TOKEN], function (sv) {
+        D = res;
+        SV = sv;
+        H = {};
+        D.headers.forEach(function (h, i) { H[h] = i; });
+        render();
+        if (after) after();
+      }, fail);
+    }, fail);
+  }
+
+  function val(lead, header) { return lead.v[H[header]] || ''; }
+  function isDone(lead) { return D.statusDone.indexOf(val(lead, '狀態')) >= 0; }
+  function isDue(lead) {
+    var n = val(lead, '下次聯絡日');
+    return /^\d{4}-\d{2}-\d{2}$/.test(n) && n <= D.today && !isDone(lead);
+  }
+  function showDate(s) { return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.replace(/-/g, '/') : s; }
+  function addDays(ymd, n) {
+    var p = ymd.split('-').map(Number);
+    var d = new Date(Date.UTC(p[0], p[1] - 1, p[2] + n));
+    return d.toISOString().slice(0, 10);
+  }
+
+  function findLead(id) {
+    for (var i = 0; i < D.leads.length; i++) if (D.leads[i].id === id) return D.leads[i];
+    return null;
+  }
+
+  // ===== 主畫面 =====
+  function render() {
+    app.textContent = '';
+    var head = el('div', 'head', '', app);
+    el('b', '', '老屋評估後台', head);
+    var re = el('button', '', '重新整理', head);
+    re.type = 'button';
+    re.onclick = function () { re.textContent = '讀取中…'; load(); };
+    var out = el('button', '', '登出', head);
+    out.type = 'button';
+    out.onclick = function () { D = null; firebase.auth().signOut(); };
+
+    var due = D.leads.filter(isDue);
+    var tabs = el('div', 'tabs', '', app);
+    [['sv', '問卷'], ['today', '今天 ' + due.length], ['all', '名單 ' + D.leads.length], ['set', '設定']].forEach(function (t) {
+      var b = el('button', TAB === t[0] ? 'on' : '', t[1], tabs);
+      b.type = 'button';
+      b.onclick = function () { TAB = t[0]; render(); };
+    });
+
+    var main = el('div', 'main', '', app);
+    if (TAB === 'sv') renderSurveys(main);
+    else if (TAB === 'today') renderLeads(main, due, '今天沒有要聯絡的人。');
+    else if (TAB === 'all') renderAll(main);
+    else renderSettings(main);
+  }
+
+  function renderAll(main) {
+    var stats = el('div', 'stats', '', main);
+    D.statusList.forEach(function (s) {
+      var n = D.leads.filter(function (l) { return val(l, '狀態') === s; }).length;
+      var box = el('div', 'stat', '', stats);
+      el('i', '', s, box);
+      el('b', '', String(n), box);
+    });
+
+    var tools = el('div', 'tools', '', main);
+    var q = el('input', 'txt', '', tools);
+    q.type = 'search';
+    q.placeholder = '找稱呼、電話、地址';
+    q.setAttribute('aria-label', '搜尋名單');
+    q.value = SEARCH;
+    var sel = el('select', 'txt', '', tools);
+    sel.setAttribute('aria-label', '狀態篩選');
+    sel.style.maxWidth = '11em';
+    var o0 = el('option', '', '全部狀態', sel);
+    o0.value = '';
+    D.statusList.forEach(function (s) { var o = el('option', '', s, sel); o.value = s; });
+    sel.value = FILTER;
+
+    var listBox = el('div', '', '', main);
+    function draw() {
+      listBox.textContent = '';
+      var kw = SEARCH.trim().toLowerCase();
+      var rows = D.leads.filter(function (l) {
+        if (FILTER && val(l, '狀態') !== FILTER) return false;
+        if (!kw) return true;
+        return (val(l, '稱呼') + ' ' + val(l, '電話') + ' ' + val(l, '縣市') + val(l, '地址') + ' ' + val(l, 'LINE ID')).toLowerCase().indexOf(kw) >= 0;
+      });
+      renderLeads(listBox, rows.slice().reverse(), '沒有符合的名單。'); // 新的在上面
+    }
+    q.oninput = function () { SEARCH = q.value; draw(); };
+    sel.onchange = function () { FILTER = sel.value; draw(); };
+    draw();
+  }
+
+  function renderLeads(box, leads, emptyText) {
+    if (!leads.length) { el('p', 'empty', emptyText, box); return; }
+    leads.forEach(function (l) {
+      var c = el('button', 'card', '', box);
+      c.type = 'button';
+      var top = el('div', 'top', '', c);
+      el('span', 'nm', val(l, '稱呼') || '（沒有稱呼）', top);
+      var st = val(l, '狀態');
+      el('span', 'chip' + (st === D.statusList[0] ? ' new' : (isDone(l) ? ' done' : '')), st || '沒有狀態', top);
+      if (l.intent === 'yes') el('span', 'chip line', '想往下談', top);
+      else if (l.intent === 'no') el('span', 'chip done', '先不用', top);
+      if (l.line || val(l, '已加 LINE')) el('span', 'chip', l.line && l.line.name ? 'LINE：' + l.line.name : '已加 LINE', top);
+      var nx = val(l, '下次聯絡日');
+      if (isDue(l) && nx < D.today) el('span', 'chip late', '已過期 ' + showDate(nx).slice(5), top);
+      el('div', 'sub', [val(l, '縣市') + val(l, '地址'), val(l, '房屋類型'), val(l, '屋齡')].filter(Boolean).join('・'), c);
+      el('div', 'sub', '想了解：' + val(l, '想了解'), c);
+      el('div', 'sub', '想怎麼聊：' + val(l, '想怎麼聊') + '｜' + val(l, '方便時段') + (nx ? '｜下次聯絡 ' + showDate(nx).slice(5) : ''), c);
+      c.onclick = function () { openLead(l); };
+    });
+  }
+
+
+  // ===== 名單詳細頁 =====
+  function closeSheet() { sheet.className = 'sheet'; sheetIn.textContent = ''; }
+
+  function openLead(lead) {
+    sheetIn.textContent = '';
+    sheet.className = 'sheet on';
+    sheet.scrollTop = 0;
+    var ref = lead.id;
+
+    var bar = el('div', 'bar', '', sheetIn);
+    var backBtn = el('button', 'btn ghost small', '← 返回', bar);
+    backBtn.type = 'button';
+    backBtn.onclick = closeSheet;
+    el('b', '', val(lead, '稱呼'), bar);
+
+    // 聯絡方式
+    el('h2', '', '聯絡方式', sheetIn);
+    var dl = el('dl', '', '', sheetIn);
+    el('dt', '', '電話', dl);
+    var dd = el('dd', '', '', dl);
+    var tel = el('a', '', val(lead, '電話'), dd);
+    tel.href = 'tel:' + lead.phone;
+    [['LINE ID', 'LINE ID'], ['想怎麼聊', '想怎麼聊'], ['方便時段', '方便時段']].forEach(function (p) {
+      el('dt', '', p[0], dl);
+      el('dd', '', val(lead, p[1]) || '—', dl);
+    });
+    el('dt', '', 'LINE 名稱', dl);
+    el('dd', '', lead.line && lead.line.name ? lead.line.name : '—（不是從 LINE 裡填的，或還沒設定 LIFF）', dl);
+    el('dt', '', '看完評估', dl);
+    el('dd', '', lead.intent === 'yes' ? '想往下談，請跟他聯絡' : (lead.intent === 'no' ? '先不用' : '還沒回答'), dl);
+
+    // 追蹤
+    el('h2', '', '追蹤', sheetIn);
+    el('label', 'f', '狀態', sheetIn);
+    var st = el('select', 'txt', '', sheetIn);
+    st.setAttribute('aria-label', '狀態');
+    D.statusList.forEach(function (s) { var o = el('option', '', s, st); o.value = s; });
+    st.value = val(lead, '狀態');
+
+    el('label', 'f', '下次聯絡日', sheetIn);
+    var nx = el('input', 'txt', '', sheetIn);
+    nx.type = 'date';
+    nx.setAttribute('aria-label', '下次聯絡日');
+    var cur = val(lead, '下次聯絡日');
+    nx.value = /^\d{4}-\d{2}-\d{2}$/.test(cur) ? cur : '';
+    var quick = el('div', 'row', '', sheetIn);
+    [['明天', 1], ['3 天後', 3], ['7 天後', 7]].forEach(function (p) {
+      var b = el('button', 'btn ghost small', p[0], quick);
+      b.type = 'button';
+      b.onclick = function () { nx.value = addDays(D.today, p[1]); };
+    });
+    var clr = el('button', 'btn ghost small', '清空', quick);
+    clr.type = 'button';
+    clr.onclick = function () { nx.value = ''; };
+
+    el('label', 'f', '聯絡紀錄', sheetIn);
+    el('div', 'log', val(lead, '聯絡紀錄') || '（還沒有紀錄）', sheetIn);
+    el('label', 'f', '加一筆紀錄（會自動加上今天日期）', sheetIn);
+    var note = el('input', 'txt', '', sheetIn);
+    note.type = 'text';
+    note.maxLength = 300;
+    note.placeholder = '例：電話沒接，改天再打';
+    note.setAttribute('aria-label', '加一筆聯絡紀錄');
+
+    var chk = el('label', 'check', '', sheetIn);
+    var la = el('input', '', '', chk);
+    la.type = 'checkbox';
+    la.checked = !!val(lead, '已加 LINE');
+    el('span', '', '已加 LINE', chk);
+
+    var msg = el('p', 'err', '', sheetIn);
+    var save = el('button', 'btn', '儲存', sheetIn);
+    save.type = 'button';
+    save.style.width = '100%';
+    save.onclick = function () {
+      save.disabled = true;
+      save.textContent = '儲存中…';
+      msg.className = 'err';
+      msg.textContent = '';
+      call('adminUpdateLead', [TOKEN, lead.id, { status: st.value, next: nx.value, note: note.value, lineAdded: la.checked }], function () {
+        load(function () {
+          var fresh = findLead(ref);
+          if (fresh) { openLead(fresh); var m = sheetIn.querySelector('.err'); if (m) { m.className = 'ok'; m.textContent = '已儲存。'; } }
+          else closeSheet();
+        });
+      }, function (text) {
+        save.disabled = false;
+        save.textContent = '儲存';
+        msg.textContent = text;
+      });
+    };
+
+
+    // 問卷答案
+    el('h2', '', '問卷答案', sheetIn);
+    var dl2 = el('dl', '', '', sheetIn);
+    ['縣市', '地址', '屋齡', '房屋類型', '坪數', '目前使用', '想了解', '與房子的關係', '從哪裡知道', '來源', '填寫時間', '個資同意'].forEach(function (h) {
+      el('dt', '', h, dl2);
+      el('dd', '', val(lead, h) || '—', dl2);
+    });
+  }
+
+  function reopen(ref) {
+    load(function () { var fresh = findLead(ref); if (fresh) openLead(fresh); else closeSheet(); });
+  }
+
+  // ===== 設定 =====
+  function renderSettings(main) {
+    el('h2', '', '登入帳號', main);
+    el('p', '', USER ? (USER.email || '') : '', main);
+    el('h2', '', '誰能進後台', main);
+    el('p', 'note', '能進後台的 Google 帳號寫在資料庫的安全性規則（firestore.rules 的管理員清單）裡。要加人或換人：改那個清單，再到 Firebase 控制台 → Firestore Database → 規則 貼上並發布。', main);
+    el('h2', '', '資料存在哪裡', main);
+    el('p', 'note', '問卷內容和所有回覆都存在 Firebase 資料庫（Firestore）的 surveys 集合裡。需要留底時，到每份問卷的「回覆」分頁匯出 CSV。', main);
+    el('h2', '', '自動簡易評估的文字', main);
+    el('p', 'note', '內建問卷填完後顯示的評估內容，規則寫在網站的 eval.js 這個檔案裡。要改文字請改那個檔案。', main);
+  }
+
+  // =========================================================================
+  // 問卷平台（問卷清單、統計、回覆、編輯、分享）
+  // =========================================================================
+  var TYPE_NAMES = { single: '單選', multi: '複選', text: '短文字', long: '長文字', tel: '電話', email: 'Email', rating: '1～5 分' };
+  var PAGE = 50; // 回覆清單一次顯示幾筆
+
+  function isChoice(type) { return type === 'single' || type === 'multi'; }
+  function isText(type) { return type === 'text' || type === 'long' || type === 'tel' || type === 'email'; }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function surveyUrl(card, src) {
+    var qs = [];
+    if (!card.legacy) qs.push('f=' + card.id);
+    if (src) qs.push('src=' + src);
+    return SV.baseUrl + (qs.length ? '?' + qs.join('&') : '');
+  }
+
+  // ===== 問卷清單 =====
+  function renderSurveys(main) {
+    var add = el('button', 'btn', '＋ 建立新問卷', main);
+    add.type = 'button';
+    add.style.width = '100%';
+    add.style.marginBottom = '12px';
+    add.onclick = function () {
+      openSurvey({ id: '', name: '', state: '上線', legacy: false, count: 0 }, 'edit', {
+        name: '', def: {
+          head: '', introTitle: '', introText: '', introHint: '共 {n} 題。',
+          doneTitle: '收到了，謝謝您！', doneText: '', doneHint: '', line: false, consentTitle: '最後，請確認個資同意', consent: '',
+          q: [{ k: '', type: 'single', t: '', o: ['', ''] }]
+        }
+      });
+    };
+    SV.surveys.forEach(function (s) {
+      var c = el('button', 'card', '', main);
+      c.type = 'button';
+      var top = el('div', 'top', '', c);
+      el('span', 'nm', s.name, top);
+      if (s.legacy) el('span', 'chip', '內建', top);
+      el('span', 'chip' + (s.state === '上線' ? ' line' : ' done'), s.state, top);
+      el('div', 'sub', s.count + ' 筆回覆・' + s.questions + ' 題' + (s.last ? '・最後回覆 ' + s.last : ''), c);
+      c.onclick = function () { openSurvey(s, 'stats'); };
+    });
+  }
+
+  // 打開一份問卷。sub：stats / resp / edit / share。draft：新建或複製時的草稿（還沒存檔）
+  function openSurvey(card, sub, draft, notice) {
+    sheetIn.textContent = '';
+    sheet.className = 'sheet on';
+    sheet.scrollTop = 0;
+    var bar = el('div', 'bar', '', sheetIn);
+    var backBtn = el('button', 'btn ghost small', '← 返回', bar);
+    backBtn.type = 'button';
+    backBtn.onclick = closeSheet;
+    el('b', '', card.id ? card.name : '建立新問卷', bar);
+    var box = el('div', '', '', sheetIn);
+
+    if (!card.id) { renderEditor(box, card, draft, notice); return; }
+
+    var tabs = el('div', 'tabs sub', '', sheetIn);
+    sheetIn.insertBefore(tabs, box);
+    var R = null; // 這份問卷的回覆和內容
+    function show(which) {
+      sub = which;
+      tabs.textContent = '';
+      [['stats', '統計'], ['resp', '回覆'], ['edit', '編輯'], ['share', '分享']].forEach(function (t) {
+        var b = el('button', sub === t[0] ? 'on' : '', t[1], tabs);
+        b.type = 'button';
+        b.onclick = function () { show(t[0]); };
+      });
+      box.textContent = '';
+      if (sub === 'share') { renderShare(box, card); return; }
+      if (!R) { el('p', 'empty', '讀取中…', box); return; }
+      if (sub === 'stats') renderStats(box, R);
+      else if (sub === 'resp') renderResponses(box, R);
+      else renderEditor(box, card, { name: R.name, def: clone(R.def) }, notice);
+      notice = '';
+    }
+    show(sub);
+    call('adminGetResponses', [TOKEN, card.id], function (res) { R = res; show(sub); }, function (msg) {
+      box.textContent = '';
+      el('p', 'empty', msg, box);
+    });
+  }
+
+  // ===== 統計 =====
+  function colIndex(R, key) {
+    for (var i = 0; i < R.columns.length; i++) if (R.columns[i].k === key) return i;
+    return -1;
+  }
+
+  // 一張橫條圖。items：[{ label, n }]；base：算百分比的分母
+  function barChart(parent, items, base) {
+    var max = 0;
+    items.forEach(function (it) { if (it.n > max) max = it.n; });
+    var wrap = el('div', 'bars', '', parent);
+    items.forEach(function (it) {
+      var pct = base ? Math.round(it.n / base * 100) : 0;
+      var row = el('div', 'brow', '', wrap);
+      row.title = it.label + '：' + it.n + ' 人（' + pct + '%）';
+      el('div', 'blab', it.label, row);
+      var track = el('div', 'btrack', '', row);
+      var fill = el('i', '', '', track);
+      fill.style.width = (max ? it.n / max * 100 : 0) + '%';
+      el('div', 'bval', it.n + '（' + pct + '%）', row);
+    });
+  }
+
+  function renderStats(box, R) {
+    var rows = R.rows;
+    var tCol = colIndex(R, '_time');
+    var today = D.today.replace(/-/g, '/');
+    var days = [];
+    for (var d = 13; d >= 0; d--) days.push(addDays(D.today, -d).replace(/-/g, '/'));
+    var perDay = {};
+    var week = 0;
+    var weekStart = days[7];
+    rows.forEach(function (r) {
+      var day = tCol >= 0 ? String(r[tCol]).slice(0, 10) : '';
+      perDay[day] = (perDay[day] || 0) + 1;
+      if (day >= weekStart && day <= today) week++;
+    });
+
+    var stats = el('div', 'stats', '', box);
+    [['回覆總數', R.total], ['最近 7 天', week], ['最後回覆', rows.length && tCol >= 0 ? rows[rows.length - 1][tCol].slice(5) : '—']].forEach(function (p) {
+      var s = el('div', 'stat', '', stats);
+      el('i', '', p[0], s);
+      el('b', '', String(p[1]), s);
+    });
+    if (R.total > rows.length) el('p', 'note', '回覆很多，下面只統計最新的 ' + rows.length + ' 筆。', box);
+    if (!rows.length) { el('p', 'empty', '還沒有人填這份問卷。', box); return; }
+
+    // 每日回覆數
+    var sec = el('div', 'chart', '', box);
+    el('h3', '', '每日回覆數（最近 14 天）', sec);
+    var dmax = 0;
+    days.forEach(function (day) { if ((perDay[day] || 0) > dmax) dmax = perDay[day]; });
+    var cols = el('div', 'cols', '', sec);
+    days.forEach(function (day, idx) {
+      var n = perDay[day] || 0;
+      var c = el('div', 'col', '', cols);
+      c.title = day + '：' + n + ' 筆';
+      el('span', 'cv', n ? String(n) : '', c);
+      var bar = el('i', '', '', c);
+      bar.style.height = (dmax ? Math.max(n / dmax * 100, n ? 4 : 0) : 0) + '%';
+      el('span', 'cl', (idx % 3 === 1) ? day.slice(5) : '', c);
+    });
+
+    // 來源
+    var sCol = colIndex(R, '_src');
+    if (sCol >= 0) {
+      var src = {};
+      rows.forEach(function (r) { var k = r[sCol] || '（沒有標記）'; src[k] = (src[k] || 0) + 1; });
+      var names = Object.keys(src).sort(function (a, b) { return src[b] - src[a]; });
+      if (names.length > 1 || names[0] !== '（沒有標記）') {
+        var s2 = el('div', 'chart', '', box);
+        el('h3', '', '來源（網址上的 src）', s2);
+        barChart(s2, names.map(function (k) { return { label: k, n: src[k] }; }), rows.length);
+      }
+    }
+
+    // 每一題
+    R.def.q.forEach(function (q, qi) {
+      var ci = colIndex(R, q.k);
+      if (ci < 0) return;
+      var sec = el('div', 'chart', '', box);
+      el('h3', '', (qi + 1) + '. ' + q.t, sec);
+      var answered = 0;
+      var counts = {};
+      var extra = []; // 現在選項裡沒有的舊答案
+      var sum = 0;
+      rows.forEach(function (r) {
+        var v = String(r[ci] || '').trim();
+        if (!v) return;
+        answered++;
+        if (isText(q.type)) return;
+        if (q.type === 'rating') sum += Number(v) || 0;
+        var parts = q.type === 'multi' ? v.split('、') : [v];
+        parts.forEach(function (p) {
+          p = p.trim();
+          if (!p) return;
+          if (q.other && p.indexOf(q.other + '：') === 0) p = q.other;
+          if (!(p in counts)) counts[p] = 0;
+          counts[p]++;
+        });
+      });
+      var kind = TYPE_NAMES[q.type] + '・' + answered + ' 人回答' + (rows.length > answered ? '・' + (rows.length - answered) + ' 人沒填' : '');
+      if (q.type === 'multi') kind += '・百分比以回答人數計';
+      el('p', 'note', kind, sec);
+      if (!answered) return;
+      if (isText(q.type)) { el('p', 'note', '文字題的內容請到「回覆」分頁看。', sec); return; }
+      var order = q.type === 'rating' ? ['5', '4', '3', '2', '1'] : (q.o || []).concat(q.other ? [q.other] : []);
+      Object.keys(counts).forEach(function (k) { if (order.indexOf(k) < 0) extra.push(k); });
+      var items = order.concat(extra).map(function (k) {
+        return { label: (q.type === 'rating' ? k + ' 分' : k) + (extra.indexOf(k) >= 0 ? '（舊選項）' : ''), n: counts[k] || 0 };
+      });
+      if (q.type === 'rating') el('p', '', '平均 ' + (sum / answered).toFixed(1) + ' 分', sec);
+      barChart(sec, items, answered);
+    });
+  }
+
+  // ===== 回覆清單與匯出 =====
+  function renderResponses(box, R) {
+    var tools = el('div', 'tools', '', box);
+    var q = el('input', 'txt', '', tools);
+    q.type = 'search';
+    q.placeholder = '搜尋回覆內容';
+    q.setAttribute('aria-label', '搜尋回覆內容');
+    var exp = el('button', 'btn ghost', '匯出 CSV', tools);
+    exp.type = 'button';
+    exp.style.whiteSpace = 'nowrap';
+    var info = el('p', 'note', '', box);
+    var wrap = el('div', 'tablewrap', '', box);
+    var more = el('button', 'btn ghost', '顯示更多', box);
+    more.type = 'button';
+    more.style.width = '100%';
+    el('p', 'note', '匯出的 CSV 檔可以直接用 Excel 或 Google 試算表打開。', box);
+
+    var shown = PAGE;
+    var matched = [];
+    function filter() {
+      var kw = q.value.trim().toLowerCase();
+      matched = [];
+      for (var i = R.rows.length - 1; i >= 0; i--) { // 新的在上面
+        if (!kw || R.rows[i].join('\n').toLowerCase().indexOf(kw) >= 0) matched.push(R.rows[i]);
+      }
+    }
+    function draw() {
+      wrap.textContent = '';
+      info.textContent = '共 ' + matched.length + ' 筆' + (R.total > R.rows.length ? '（只載入最新的 ' + R.rows.length + ' 筆）' : '');
+      if (!matched.length) { el('p', 'empty', '沒有回覆。', wrap); more.style.display = 'none'; return; }
+      var table = el('table', '', '', wrap);
+      var hr = el('tr', '', '', el('thead', '', '', table));
+      R.columns.forEach(function (c) { el('th', '', c.t, hr); });
+      var tb = el('tbody', '', '', table);
+      matched.slice(0, shown).forEach(function (r) {
+        var tr = el('tr', '', '', tb);
+        r.forEach(function (v) { el('td', '', v, tr); });
+      });
+      more.style.display = matched.length > shown ? 'block' : 'none';
+    }
+    q.oninput = function () { shown = PAGE; filter(); draw(); };
+    more.onclick = function () { shown += PAGE; draw(); };
+    exp.onclick = function () {
+      // 匯出目前篩選出來的回覆。開頭是 = + - @ 的格子前面加單引號，避免 Excel 當成公式
+      function cell(v) {
+        var s = String(v === null || v === undefined ? '' : v);
+        if (/^[=+\-@]/.test(s)) s = "'" + s;
+        return '"' + s.replace(/"/g, '""') + '"';
+      }
+      var lines = [R.columns.map(function (c) { return cell(c.t); }).join(',')];
+      matched.slice().reverse().forEach(function (r) { lines.push(r.map(cell).join(',')); });
+      var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      var link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = R.name + '_回覆_' + D.today + '.csv';
+      link.target = '_self';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(function () { URL.revokeObjectURL(link.href); }, 5000);
+    };
+    filter();
+    draw();
+  }
+
+  // ===== 編輯 =====
+  function field(parent, label, value, onChange, opts) {
+    opts = opts || {};
+    el('label', 'f', label, parent);
+    var i = el(opts.area ? 'textarea' : 'input', 'txt', '', parent);
+    if (!opts.area) i.type = 'text';
+    if (opts.max) i.maxLength = opts.max;
+    if (opts.ph) i.placeholder = opts.ph;
+    if (opts.rows) i.style.minHeight = (opts.rows * 1.6 + 1.4) + 'em';
+    i.setAttribute('aria-label', label);
+    i.value = value || '';
+    i.oninput = function () { onChange(i.value); };
+    return i;
+  }
+
+  function renderEditor(box, card, draft, notice) {
+    var E = draft.def;       // 正在編輯的內容（複本）
+    var name = draft.name;
+    var legacy = card.legacy;
+    box.textContent = '';
+
+    if (legacy) el('p', 'note', '這是內建問卷，回覆會進「名單」做後續追蹤，填完會顯示自動簡易評估。可以改題目文字、選項和頁面文字；不能增減題目或改題型。', box);
+    else field(box, '問卷名稱（只有後台看得到）', name, function (v) { name = v; }, { max: 60, ph: '例：一日建置班報名' });
+
+    el('h2', '', '開頭', box);
+    field(box, '頁面最上面的標題', E.head, function (v) { E.head = v; }, { max: 60, ph: '例：包租翁｜一日建置班' });
+    field(box, '開頭大標', E.introTitle, function (v) { E.introTitle = v; }, { max: 100 });
+    field(box, '開頭說明', E.introText, function (v) { E.introText = v; }, { area: true, max: 300, rows: 2 });
+    field(box, '開頭小字（{n} 會換成題數）', E.introHint, function (v) { E.introHint = v; }, { max: 300 });
+
+    el('h2', '', '題目', box);
+    var qBox = el('div', '', '', box);
+    function drawQuestions() {
+      qBox.textContent = '';
+      E.q.forEach(function (q, idx) {
+        var c = el('div', 'qcard', '', qBox);
+        var top = el('div', 'qtop', '', c);
+        el('b', '', '第 ' + (idx + 1) + ' 題', top);
+        var type = el('select', 'txt', '', top);
+        type.setAttribute('aria-label', '第 ' + (idx + 1) + ' 題的題型');
+        Object.keys(TYPE_NAMES).forEach(function (k) { var o = el('option', '', TYPE_NAMES[k], type); o.value = k; });
+        type.value = q.type;
+        type.disabled = legacy;
+        type.onchange = function () {
+          q.type = type.value;
+          if (isChoice(q.type) && !(q.o && q.o.length)) q.o = ['', ''];
+          drawQuestions();
+        };
+        field(c, '題目', q.t, function (v) { q.t = v; }, { max: 100 });
+        if (isChoice(q.type)) {
+          field(c, '選項（一行一個）', (q.o || []).join('\n'), function (v) { q.o = v.split('\n'); }, { area: true, rows: Math.max((q.o || []).length, 3) });
+          var ol = el('label', 'check', '', c);
+          var ob = el('input', '', '', ol);
+          ob.type = 'checkbox';
+          ob.checked = !!q.other;
+          ob.disabled = legacy;
+          ob.onchange = function () { if (ob.checked) q.other = '其他'; else delete q.other; };
+          el('span', '', legacy && q.other ? '最後有「' + q.other + '」（可自填）' : '最後加上「其他」（可自填）', ol);
+        } else if (isText(q.type)) {
+          field(c, '輸入框裡的淡色提示（可不填）', q.ph, function (v) { q.ph = v; }, { max: 100 });
+        }
+        field(c, '題目下面的小字說明（可不填）', q.hint, function (v) { q.hint = v; }, { max: 300 });
+        var rl = el('label', 'check', '', c);
+        var rb = el('input', '', '', rl);
+        rb.type = 'checkbox';
+        rb.checked = !q.opt;
+        rb.disabled = legacy;
+        rb.onchange = function () { if (rb.checked) delete q.opt; else q.opt = true; };
+        el('span', '', '必填', rl);
+        if (!legacy) {
+          var row = el('div', 'row', '', c);
+          [['↑ 上移', -1], ['↓ 下移', 1]].forEach(function (p) {
+            var b = el('button', 'btn ghost small', p[0], row);
+            b.type = 'button';
+            b.disabled = idx + p[1] < 0 || idx + p[1] >= E.q.length;
+            b.onclick = function () { var x = E.q[idx]; E.q[idx] = E.q[idx + p[1]]; E.q[idx + p[1]] = x; drawQuestions(); };
+          });
+          var del = el('button', 'btn ghost small', '刪除這題', row);
+          del.type = 'button';
+          del.disabled = E.q.length <= 1;
+          del.onclick = function () {
+            if (q.k && !window.confirm('確定刪除這一題嗎？已經收到的回答還會留在「回覆」清單和匯出檔裡，但統計不會再顯示這一題。')) return;
+            E.q.splice(idx, 1);
+            drawQuestions();
+          };
+        }
+      });
+      if (!legacy) {
+        var add = el('button', 'btn ghost', '＋ 新增題目', qBox);
+        add.type = 'button';
+        add.style.width = '100%';
+        add.onclick = function () { E.q.push({ k: '', type: 'single', t: '', o: ['', ''] }); drawQuestions(); };
+      }
+    }
+    drawQuestions();
+
+    el('h2', '', '完成頁', box);
+    field(box, '完成頁大標', E.doneTitle, function (v) { E.doneTitle = v; }, { max: 100 });
+    field(box, '完成頁說明', E.doneText, function (v) { E.doneText = v; }, { area: true, max: 300, rows: 2 });
+    field(box, '完成頁小字', E.doneHint, function (v) { E.doneHint = v; }, { max: 300 });
+    var ll = el('label', 'check', '', box);
+    var lb = el('input', '', '', ll);
+    lb.type = 'checkbox';
+    lb.checked = E.line === true;
+    lb.onchange = function () { E.line = lb.checked; };
+    el('span', '', '完成頁顯示「加入包租翁 LINE」按鈕', ll);
+
+    el('h2', '', '個資同意', box);
+    field(box, legacy ? '同意文字（不能留空）' : '同意文字（留空就沒有同意頁）', E.consent, function (v) { E.consent = v; }, { area: true, max: 500, rows: 3 });
+    el('p', 'note', '問卷有收稱呼、電話、Email 這類個人資料時，請一定要有同意文字。', box);
+
+    var msg = el('p', notice ? 'ok' : 'err', notice || '', box);
+    var save = el('button', 'btn', card.id ? '儲存' : '建立問卷', box);
+    save.type = 'button';
+    save.style.width = '100%';
+    save.onclick = function () {
+      save.disabled = true;
+      msg.className = 'err';
+      msg.textContent = '';
+      call('adminSaveSurvey', [TOKEN, card.id, { name: name, def: E }], function (res) {
+        load(function () {
+          var fresh = SV.surveys.filter(function (s) { return s.id === res.id; })[0];
+          if (fresh) openSurvey(fresh, card.id ? 'edit' : 'share', null, '已儲存。');
+          else closeSheet();
+        });
+      }, function (t) { save.disabled = false; msg.textContent = t; });
+    };
+    if (card.id) el('p', 'note', '儲存後馬上生效，問卷網址和 QR code 不會變。', box);
+
+    if (!card.id || legacy) return;
+    el('h2', '', '其他', box);
+    var row2 = el('div', 'row', '', box);
+    var on = card.state === '上線';
+    var toggle = el('button', 'btn ghost', on ? '關閉問卷（暫停收回覆）' : '重新上線', row2);
+    toggle.type = 'button';
+    var copy = el('button', 'btn ghost', '複製成新問卷', row2);
+    copy.type = 'button';
+    var del2 = el('button', 'btn ghost', '刪除問卷', row2);
+    del2.type = 'button';
+    var info = el('p', 'err', '', box);
+    toggle.onclick = function () {
+      toggle.disabled = true;
+      call('adminSetSurveyState', [TOKEN, card.id, !on], function () {
+        load(function () {
+          var fresh = SV.surveys.filter(function (s) { return s.id === card.id; })[0];
+          if (fresh) openSurvey(fresh, 'edit', null, on ? '已關閉。' : '已重新上線。');
+        });
+      }, function (t) { toggle.disabled = false; info.textContent = t; });
+    };
+    copy.onclick = function () {
+      var d2 = clone(E);
+      d2.q.forEach(function (q) { q.k = ''; });
+      openSurvey({ id: '', name: '', state: '上線', legacy: false, count: 0 }, 'edit', { name: name + '（複製）', def: d2 });
+    };
+    del2.onclick = function () {
+      if (!window.confirm('確定刪除「' + card.name + '」嗎？問卷網址會失效，已收到的回覆也會一起刪掉、救不回來。需要留底的話，請先到「回覆」匯出 CSV。')) return;
+      del2.disabled = true;
+      call('adminDeleteSurvey', [TOKEN, card.id], function () { closeSheet(); load(); }, function (t) { del2.disabled = false; info.textContent = t; });
+    };
+  }
+
+  function withQr(done) { done(typeof window.qrcode === 'function'); }
+
+  function renderShare(box, card) {
+    if (card.state !== '上線') el('p', 'err', '這份問卷目前是關閉的，打開網址會顯示「已經關閉」。', box);
+    el('label', 'f', '來源標記（可不填。英數字、底線、減號，最多 20 字，例如 line、fb、zhili1212）', box);
+    var src = el('input', 'txt', '', box);
+    src.type = 'text';
+    src.maxLength = 20;
+    src.setAttribute('aria-label', '來源標記');
+    el('label', 'f', '問卷網址', box);
+    var url = el('input', 'txt', '', box);
+    url.type = 'text';
+    url.readOnly = true;
+    url.setAttribute('aria-label', '問卷網址');
+    var row = el('div', 'row', '', box);
+    var copy = el('button', 'btn', '複製網址', row);
+    copy.type = 'button';
+    var open = el('a', 'btn ghost', '打開問卷', row);
+    open.target = '_blank';
+    open.rel = 'noopener';
+    open.style.textDecoration = 'none';
+    var info = el('p', 'ok', '', box);
+    el('h2', '', 'QR code', box);
+    var qrBox = el('div', 'qr', '', box);
+    var dl = el('button', 'btn ghost', '下載 QR code 圖片', box);
+    dl.type = 'button';
+    dl.style.display = 'none';
+    el('p', 'note', '不同管道用不同的來源標記，統計頁就能看出回覆是從哪裡來的。', box);
+
+    function current() {
+      var s = src.value.trim();
+      return surveyUrl(card, /^[A-Za-z0-9_\-]{1,20}$/.test(s) ? s : '');
+    }
+    function update() {
+      var s = src.value.trim();
+      info.className = s && !/^[A-Za-z0-9_\-]{1,20}$/.test(s) ? 'err' : 'ok';
+      info.textContent = info.className === 'err' ? '來源標記只能用英數字、底線、減號。' : '';
+      var u = current();
+      url.value = u;
+      open.href = u;
+      qrBox.textContent = '';
+      dl.style.display = 'none';
+      withQr(function (ok) {
+        if (u !== current()) return;
+        qrBox.textContent = '';
+        if (!ok) { el('p', 'note', 'QR code 元件沒有載入（請確認 admin 資料夾裡有 qrcode.js）。網址還是可以照常複製使用。', qrBox); return; }
+        var qr = window.qrcode(0, 'M');
+        qr.addData(u);
+        qr.make();
+        var n = qr.getModuleCount();
+        var scale = 8, pad = 4;
+        var cv = el('canvas', '', '', qrBox);
+        cv.width = cv.height = (n + pad * 2) * scale;
+        cv.setAttribute('role', 'img');
+        cv.setAttribute('aria-label', '問卷網址的 QR code');
+        var ctx = cv.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.fillStyle = '#000';
+        for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect((c + pad) * scale, (r + pad) * scale, scale, scale);
+        dl.style.display = 'block';
+        dl.onclick = function () {
+          var a = document.createElement('a');
+          a.href = cv.toDataURL('image/png');
+          a.download = card.name + '_QR' + (src.value.trim() ? '_' + src.value.trim() : '') + '.png';
+          a.target = '_self';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        };
+      });
+    }
+    src.oninput = update;
+    copy.onclick = function () {
+      url.focus();
+      url.select();
+      var done = false;
+      try { done = document.execCommand('copy'); } catch (e) { done = false; }
+      info.className = 'ok';
+      info.textContent = done ? '已複製。' : '請長按上面的網址自己複製。';
+    };
+    update();
+  }
+
+  // ===== 開始：連資料庫、看登入狀態 =====
+  db = LW.db();
+  if (!db) {
+    el('p', 'empty', '還沒設定 Firebase。請先在 config.js 填好 firebaseConfig（步驟見 README）。', app);
+    return;
+  }
+  firebase.auth().onAuthStateChanged(function (user) {
+    USER = user;
+    D = null;
+    closeSheet();
+    if (user) load(); else renderLogin('');
+  });
+})();
+</script>
+</body>
+</html>
