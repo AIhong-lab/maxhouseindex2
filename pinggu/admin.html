@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<!-- 老屋簡易評估｜後台 admin.html（v2，靜態頁面）
+     用途：案件追蹤到完整立案、LINE 設定、部署資訊。
+     部署：把這個檔案放上 GitHub Pages，和問卷頁、查詢頁放在同一個 repo 就好。
+     安全：管理員金鑰只留在這一頁的記憶體，重新整理或關掉分頁就要重新登入。
+     金鑰不要寫在這個檔案裡，金鑰存在 Apps Script 的 Script Properties。 -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>老屋簡易評估｜後台</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.6 system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; background: #eef1ee; color: #1b1f1c; }
+  .app { max-width: 860px; margin: 0 auto; padding: 16px; }
+  .head { background: #1f6f5c; color: #fff; padding: 14px 18px; font-weight: 700; font-size: 18px; border-radius: 12px 12px 0 0; }
+  .card { background: #fff; padding: 18px; border-radius: 0 0 12px 12px; margin-bottom: 16px; }
+  h2 { font-size: 19px; margin: 0 0 12px; }
+  label { display: block; font-size: 14px; color: #566058; margin: 12px 0 4px; }
+  input, select, textarea { width: 100%; min-height: 46px; padding: 10px 12px; font: inherit; border: 2px solid #cbd3cc; border-radius: 10px; }
+  textarea { min-height: 90px; resize: vertical; }
+  button { min-height: 48px; padding: 10px 18px; font: inherit; font-weight: 700; border: 0; border-radius: 10px; cursor: pointer; background: #1f6f5c; color: #fff; margin-top: 12px; }
+  button.ghost { background: #eef1ee; color: #1b1f1c; font-weight: 400; }
+  button:disabled { opacity: .5; cursor: default; }
+  .tabs { display: flex; gap: 8px; margin: 16px 0; flex-wrap: wrap; }
+  .tabs button { margin: 0; }
+  .tabs button.on { outline: 3px solid #f0b429; }
+  .row { border: 1px solid #dfe5df; border-radius: 10px; padding: 12px; margin: 10px 0; cursor: pointer; }
+  .row:hover { border-color: #1f6f5c; }
+  .row .t { font-weight: 700; }
+  .row .m { color: #566058; font-size: 14px; }
+  .err { color: #b3261e; margin: 10px 0 0; }
+  .ok { color: #1f6f5c; margin: 10px 0 0; }
+  .hint { color: #566058; font-size: 14px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="head">包租翁｜老屋簡易評估 後台</div>
+  <div class="card" id="login-card">
+    <h2>登入後台</h2>
+    <label for="api-url" id="api-url-label">Apps Script 網址（結尾是 /exec）</label>
+    <input id="api-url" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+    <label for="admin-token">管理員金鑰（ADMIN_TOKEN）</label>
+    <input id="admin-token" type="password" placeholder="請輸入管理員金鑰" autocomplete="off">
+    <p class="hint">管理員金鑰不會存在電腦裡，重新整理或關掉分頁就要重新登入。金鑰不要給別人。</p>
+    <button id="btn-login" type="button">登入</button>
+    <p class="err" id="login-err"></p>
+  </div>
+
+  <div id="main" class="hidden">
+    <div class="tabs">
+      <button type="button" class="on" id="tab-cases">案件追蹤</button>
+      <button type="button" id="tab-line">LINE 設定</button>
+      <button type="button" id="tab-deploy">部署資訊</button>
+      <button type="button" class="ghost" id="btn-logout">登出</button>
+    </div>
+
+    <div class="card" id="panel-cases">
+      <h2>案件追蹤</h2>
+      <label for="search">搜尋（案號、電話或稱呼）</label>
+      <input id="search" type="text" placeholder="例如：100001 或 0912345678 或 王先生" autocomplete="off">
+      <button id="btn-search" type="button">搜尋</button>
+      <button id="btn-prev" type="button" class="ghost">上一頁</button>
+      <button id="btn-next" type="button" class="ghost">下一頁</button>
+      <p class="hint" id="list-info"></p>
+      <div id="list"></div>
+      <div id="detail" class="hidden">
+        <h2>案件詳情</h2>
+        <div id="detail-info"></div>
+        <label for="f-status">狀態</label>
+        <select id="f-status"></select>
+        <label for="f-next">下次聯絡（日期，可空白）</label>
+        <input id="f-next" type="date">
+        <label for="f-notes">備註</label>
+        <textarea id="f-notes" maxlength="500" placeholder="例如：已約 12/15 上午看現場"></textarea>
+        <button id="btn-save" type="button">儲存</button>
+        <p class="ok" id="save-ok"></p>
+        <p class="err" id="save-err"></p>
+      </div>
+      <p class="err" id="list-err"></p>
+    </div>
+
+    <div class="card hidden" id="panel-line">
+      <h2>LINE 設定</h2>
+      <p class="hint">Token 存在 Apps Script 的指令碼屬性，儲存後這裡只顯示「已設定」或「未設定」，不會回顯。Channel Secret 不用填：Apps Script 讀不到 LINE 的簽名，改用「部署資訊」裡帶金鑰的 Webhook 網址驗證。</p>
+      <p id="settings-status"></p>
+      <label for="s-token">Channel Access Token</label>
+      <input id="s-token" type="password" placeholder="貼上新的 Token，要改才填" autocomplete="off">
+      <label for="s-liff">LIFF ID</label>
+      <input id="s-liff" type="text" placeholder="貼上 LIFF ID，要改才填（選用）" autocomplete="off">
+      <button id="btn-save-line" type="button">儲存 LINE 設定</button>
+      <p class="ok" id="line-ok"></p>
+      <p class="err" id="line-err"></p>
+    </div>
+
+    <div class="card hidden" id="panel-deploy">
+      <h2>部署資訊</h2>
+      <p>請把下面這串網址整串貼到 LINE Developers 的 Webhook URL，再開啟 Webhook。網址最後的 k= 是驗證用的金鑰，不要公開。</p>
+      <label for="webhook-url">Webhook 網址</label>
+      <input id="webhook-url" type="text" readonly>
+      <button id="btn-copy-webhook" type="button">複製 Webhook 網址</button>
+      <p class="ok" id="copy-ok"></p>
+      <h2>設定狀態</h2>
+      <p id="deploy-status"></p>
+      <p class="hint">詳細步驟請看 README-部署說明.md。Apps Script 改版只能用「管理部署作業 → 編輯 → 新版本」，不要用「新增部署」，否則網址會變。</p>
+    </div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  'use strict';
+  var STATUS_LIST = ['新進', '想往下談', '已約看現場', '已看現場', '方案確認中', '已簽約', '已開工', '完整立案', '暫不需要'];
+  var SITE = window.PINGGU || {};
+  var apiUrl = '';
+  var token = '';
+  var page = 1;
+  var currentCase = '';
+
+  function $(id) { return document.getElementById(id); }
+  function api(data) {
+    return fetch(apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(data)
+    }).then(function (res) { return res.json(); });
+  }
+  function showTab(name) {
+    ['cases', 'line', 'deploy'].forEach(function (n) {
+      $('panel-' + n).classList.toggle('hidden', n !== name);
+      $('tab-' + n).classList.toggle('on', n === name);
+    });
+  }
+
+  $('btn-login').onclick = function () {
+    apiUrl = SITE.APPS_SCRIPT_URL || $('api-url').value.trim();
+    token = $('admin-token').value.trim();
+    $('login-err').textContent = '';
+    if (!apiUrl || !token) { $('login-err').textContent = '請先填 Apps Script 網址和管理員金鑰。'; return; }
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_\-]+\/exec$/.test(apiUrl)) {
+      $('login-err').textContent = 'Apps Script 網址不對，應該是 https://script.google.com/macros/s/…/exec。'; return;
+    }
+    api({ action: 'settings_get', adminToken: token }).then(function (json) {
+      if (!json || json.ok !== true) { $('login-err').textContent = '登入失敗，請確認網址和管理員金鑰。'; return; }
+      $('login-card').classList.add('hidden');
+      $('main').classList.remove('hidden');
+      $('admin-token').value = '';
+      loadSettings();
+      loadList();
+    }).catch(function () {
+      $('login-err').textContent = '登入失敗，請確認網路和網址。';
+    });
+  };
+
+  $('btn-logout').onclick = function () {
+    token = ''; apiUrl = '';
+    $('main').classList.add('hidden');
+    $('login-card').classList.remove('hidden');
+    $('admin-token').value = '';
+  };
+
+  $('tab-cases').onclick = function () { showTab('cases'); };
+  $('tab-line').onclick = function () { showTab('line'); loadSettings(); };
+  $('tab-deploy').onclick = function () { showTab('deploy'); loadSettings(); };
+
+  function loadSettings() {
+    api({ action: 'settings_get', adminToken: token }).then(function (json) {
+      if (!json || json.ok !== true) return;
+      var line = 'Channel Access Token：' + (json.hasLineToken ? '已設定' : '未設定') +
+        '｜LIFF ID：' + (json.liffId ? json.liffId : '未設定');
+      $('webhook-url').value = apiUrl + '?k=' + json.webhookKey;
+      $('settings-status').textContent = line;
+      $('deploy-status').textContent = line;
+    }).catch(function () {});
+  }
+
+  function loadList() {
+    $('list-err').textContent = '';
+    api({ action: 'admin_list', adminToken: token, page: page, pageSize: 20, search: $('search').value.trim() }).then(function (json) {
+      if (!json || json.ok !== true) { $('list-err').textContent = '讀不到案件，請確認登入狀態。'; return; }
+      $('list-info').textContent = '共 ' + json.total + ' 筆，第 ' + json.page + ' 頁。';
+      var list = $('list');
+      list.textContent = '';
+      json.rows.forEach(function (r) {
+        var div = document.createElement('div');
+        div.className = 'row';
+        var t = document.createElement('div');
+        t.className = 't';
+        t.textContent = '案號 ' + r.caseNo + '｜' + r.status;
+        var m = document.createElement('div');
+        m.className = 'm';
+        m.textContent = r.name + '｜' + r.city + '｜' + r.want + '｜送出：' + r.submittedAt + (r.nextContact ? '｜下次聯絡：' + r.nextContact : '');
+        div.appendChild(t);
+        div.appendChild(m);
+        div.onclick = function () { openDetail(r); };
+        list.appendChild(div);
+      });
+      if (!json.rows.length) $('list-info').textContent = '共 0 筆，請換個關鍵字再搜尋。';
+    }).catch(function () {
+      $('list-err').textContent = '讀不到案件，請確認網路。';
+    });
+  }
+
+  $('btn-search').onclick = function () { page = 1; loadList(); };
+  $('btn-prev').onclick = function () { if (page > 1) { page--; loadList(); } };
+  $('btn-next').onclick = function () { page++; loadList(); };
+  $('search').onkeydown = function (ev) { if (ev.key === 'Enter') { page = 1; loadList(); } };
+
+  function openDetail(r) {
+    currentCase = r.caseNo;
+    $('detail').classList.remove('hidden');
+    $('save-ok').textContent = '';
+    $('save-err').textContent = '';
+    var info = $('detail-info');
+    info.textContent = '';
+    [['案號', r.caseNo], ['稱呼', r.name], ['電話', r.phone], ['LINE ID', r.lineId],
+     ['房子', [r.city, r.address].filter(Boolean).join(' ')], ['屋齡', r.age], ['類型', r.type], ['坪數', r.size],
+     ['目前使用', r.use], ['想了解', r.want], ['關係', r.relation], ['想怎麼聊', r.talk], ['方便時段', r.time],
+     ['評估摘要', r.evalSummary], ['來源', r.src], ['從哪裡知道', r.heard], ['意願', r.intent],
+     ['送出時間', r.submittedAt], ['更新時間', r.updatedAt],
+     ['LINE 身分', r.hasLineUser ? '已連結（對方在 LINE 傳「查詢」可直接查進度）' : '']
+    ].forEach(function (p) {
+      if (!p[1]) return;
+      var d = document.createElement('div');
+      d.textContent = p[0] + '：' + p[1];
+      info.appendChild(d);
+    });
+    var sel = $('f-status');
+    sel.textContent = '';
+    STATUS_LIST.forEach(function (s) {
+      var o = document.createElement('option');
+      o.value = s; o.textContent = s;
+      if (s === r.status) o.selected = true;
+      sel.appendChild(o);
+    });
+    $('f-next').value = r.nextContact || '';
+    $('f-notes').value = r.notes || '';
+    $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  $('btn-save').onclick = function () {
+    if (!currentCase) return;
+    $('save-ok').textContent = '';
+    $('save-err').textContent = '';
+    api({
+      action: 'admin_update', adminToken: token, caseNo: currentCase,
+      status: $('f-status').value, nextContact: $('f-next').value, notes: $('f-notes').value
+    }).then(function (json) {
+      if (!json || json.ok !== true) { $('save-err').textContent = '儲存失敗，請再試一次。'; return; }
+      $('save-ok').textContent = '已儲存，案號 ' + json.caseNo + '，狀態：' + json.status + '。';
+      loadList();
+    }).catch(function () {
+      $('save-err').textContent = '儲存失敗，請確認網路。';
+    });
+  };
+
+  $('btn-save-line').onclick = function () {
+    $('line-ok').textContent = '';
+    $('line-err').textContent = '';
+    var jobs = [];
+    if ($('s-token').value.trim()) jobs.push(api({ action: 'settings_set', adminToken: token, key: 'LINE_CHANNEL_TOKEN', value: $('s-token').value.trim() }));
+    if ($('s-liff').value.trim()) jobs.push(api({ action: 'settings_set', adminToken: token, key: 'LIFF_ID', value: $('s-liff').value.trim() }));
+    if (!jobs.length) { $('line-err').textContent = '請先填要改的那一欄。'; return; }
+    Promise.all(jobs).then(function (results) {
+      var bad = results.some(function (r) { return !r || r.ok !== true; });
+      if (bad) { $('line-err').textContent = '儲存失敗，請再試一次。'; return; }
+      $('line-ok').textContent = '已儲存。';
+      $('s-token').value = ''; $('s-liff').value = '';
+      loadSettings();
+    }).catch(function () {
+      $('line-err').textContent = '儲存失敗，請確認網路。';
+    });
+  };
+
+  $('btn-copy-webhook').onclick = function () {
+    var url = $('webhook-url').value;
+    if (!url) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () {
+        $('copy-ok').textContent = '已複製 Webhook 網址。';
+      }, function () {
+        $('copy-ok').textContent = '複製沒有成功，請直接選取上方網址手動複製。';
+      });
+    } else {
+      $('copy-ok').textContent = '這個瀏覽器不支援自動複製，請直接選取上方網址手動複製。';
+    }
+  };
+
+  // config.js 有填網址的話，登入時不用再輸入。
+  if (SITE.APPS_SCRIPT_URL) {
+    $('api-url').classList.add('hidden');
+    $('api-url-label').classList.add('hidden');
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,733 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>老屋簡易評估｜包租翁 MAX HOUSE</title>
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+      body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+
+      :root{
+        --bg:#f4f6f3; --surface:#ffffff; --surface2:#eef2ec;
+        --ink:#1d2a22; --ink2:#54635a; --line:#d8e0d7;
+        --brand:#1e5c40; --brand-ink:#ffffff; --brand-soft:#e3efe6;
+        --accent:#c2511f; --accent-soft:#fbeee6;
+        --danger:#b3261e; --danger-soft:#fbeae9;
+        --ok:#1e5c40;
+        --radius:16px;
+        --shadow:0 10px 30px rgba(29,42,34,.10);
+      }
+      @media (prefers-color-scheme: dark){
+        :root{
+          --bg:#121714; --surface:#1b221e; --surface2:#232c27;
+          --ink:#e8efe9; --ink2:#a7b5ab; --line:#33413a;
+          --brand:#4cb183; --brand-ink:#0e1a13; --brand-soft:#22392c;
+          --accent:#e88a5c; --accent-soft:#3a2a20;
+          --danger:#f0928a; --danger-soft:#3d2321;
+          --ok:#4cb183;
+          --shadow:0 10px 30px rgba(0,0,0,.45);
+        }
+      }
+      *{box-sizing:border-box}
+      html{scroll-behavior:smooth}
+      body{
+        margin:0; background:var(--bg); color:var(--ink);
+        font-family:"Noto Sans TC", system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif;
+        line-height:1.65; -webkit-font-smoothing:antialiased;
+      }
+      .wrap{max-width:660px; margin:0 auto; padding:20px 16px 48px}
+      .wrap-wide{max-width:900px}
+
+      /* ---------- 問卷卡片 ---------- */
+      .card{
+        background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
+        box-shadow:var(--shadow); overflow:hidden;
+      }
+      .card-head{
+        background:var(--brand); color:var(--brand-ink); padding:22px 24px 18px;
+      }
+      @media (prefers-color-scheme: dark){ .card-head{ color:#eaf5ee } }
+      .card-head .brandline{font-size:.85rem; letter-spacing:.14em; font-weight:700; opacity:.85}
+      .card-head h1{
+        font-family:"Noto Serif TC", "Songti TC", "PMingLiU", serif; font-weight:900; font-size:1.65rem; line-height:1.3; margin:6px 0 2px;
+      }
+      .card-body{padding:24px}
+
+      .progress{height:8px; background:var(--surface2); border-radius:99px; overflow:hidden; margin-bottom:8px}
+      .progress > div{height:100%; background:var(--brand); border-radius:99px; transition:width .35s ease}
+      .progress-label{font-size:.85rem; color:var(--ink2); margin-bottom:18px}
+
+      h2.q-title{
+        font-family:"Noto Serif TC", "Songti TC", "PMingLiU", serif; font-size:1.3rem; font-weight:700; line-height:1.45; margin:0 0 6px;
+      }
+      .q-hint{color:var(--ink2); font-size:.92rem; margin:0 0 14px}
+      .q-optional{display:inline-block; font-size:.78rem; font-weight:700; color:var(--brand);
+        background:var(--brand-soft); border-radius:99px; padding:2px 10px; margin-left:8px; vertical-align:middle}
+
+      .options{display:flex; flex-direction:column; gap:10px; margin-top:14px}
+      .opt{
+        display:flex; align-items:center; gap:12px; width:100%; text-align:left;
+        background:var(--surface); color:var(--ink);
+        border:1.5px solid var(--line); border-radius:12px; padding:13px 16px;
+        font-size:1.02rem; font-family:inherit; cursor:pointer; min-height:52px;
+        transition:border-color .15s ease, background .15s ease;
+      }
+      .opt:hover{border-color:var(--brand)}
+      .opt .box{
+        flex:0 0 auto; width:22px; height:22px; border:2px solid var(--ink2); display:grid; place-items:center;
+        font-size:.85rem; color:transparent; background:var(--surface);
+      }
+      .opt.single .box{border-radius:50%}
+      .opt.multi .box{border-radius:6px}
+      .opt[aria-checked="true"]{border-color:var(--brand); background:var(--brand-soft); font-weight:700}
+      .opt[aria-checked="true"] .box{background:var(--brand); border-color:var(--brand); color:#fff}
+      @media (prefers-color-scheme: dark){ .opt[aria-checked="true"] .box{ color:#0e1a13 } }
+
+      .text-input{
+        width:100%; font-size:1.05rem; font-family:inherit; color:var(--ink);
+        background:var(--surface); border:1.5px solid var(--line); border-radius:12px;
+        padding:13px 16px; margin-top:14px;
+      }
+      .text-input:focus, .opt:focus-visible, button:focus-visible, a:focus-visible{outline:3px solid var(--accent); outline-offset:2px}
+      .other-input{margin-top:10px}
+
+      .nav-row{display:flex; gap:10px; margin-top:26px}
+      .btn{
+        appearance:none; border:none; cursor:pointer; font-family:inherit; font-weight:700;
+        border-radius:12px; padding:13px 22px; font-size:1.02rem; min-height:52px;
+        display:inline-flex; align-items:center; justify-content:center; gap:8px; text-decoration:none;
+      }
+      .btn-primary{background:var(--brand); color:var(--brand-ink); flex:1}
+      @media (prefers-color-scheme: dark){ .btn-primary{ color:#0e1a13 } }
+      .btn-ghost{background:var(--surface2); color:var(--ink); border:1px solid var(--line)}
+      .btn-accent{background:var(--accent); color:#fff; flex:1}
+      .btn-line{background:#06c755; color:#fff; flex:1}
+      .btn[disabled]{opacity:.55; cursor:not-allowed}
+      .error-msg{
+        display:none; margin-top:14px; background:var(--danger-soft); color:var(--danger);
+        border-radius:10px; padding:10px 14px; font-size:.95rem; font-weight:500;
+      }
+      .error-msg.show{display:block}
+
+      /* ---------- 同意 ---------- */
+      .consent-box{
+        background:var(--surface2); border-radius:12px; padding:16px 18px; font-size:.95rem; margin-top:14px;
+      }
+      .consent-box p{margin:0 0 10px}
+      .consent-box p:last-child{margin-bottom:0}
+      .consent-check{
+        display:flex; gap:12px; align-items:flex-start; margin-top:16px; cursor:pointer;
+        padding:12px; border:1.5px solid var(--line); border-radius:12px; min-height:52px;
+      }
+      .consent-check input{width:24px; height:24px; flex:0 0 auto; margin-top:2px; accent-color:var(--brand)}
+      .consent-check span{font-weight:700}
+
+      /* ---------- 評估結果 ---------- */
+      .eval-list{display:flex; flex-direction:column; gap:12px; margin:18px 0 6px}
+      .eval-item{
+        background:var(--surface2); border-radius:12px; padding:14px 16px; font-size:1rem;
+      }
+      .eval-item strong{color:var(--brand); display:block; margin-bottom:2px}
+      .ask-box{margin-top:26px; border-top:1px dashed var(--line); padding-top:22px}
+      .status-box{border-radius:12px; padding:16px 18px; margin-top:18px; font-size:1rem}
+      .status-sending{background:var(--surface2); color:var(--ink2)}
+      .status-ok{background:var(--brand-soft); color:var(--ink)}
+      .case-no-line{margin-top:6px; font-size:1.12rem}
+      .case-no-line strong{color:var(--brand); letter-spacing:.06em}
+      .status-fail{background:var(--danger-soft); color:var(--ink)}
+      .status-fail strong{color:var(--danger)}
+      .spinner{
+        display:inline-block; width:16px; height:16px; border-radius:50%; vertical-align:-3px; margin-right:8px;
+        border:3px solid var(--line); border-top-color:var(--brand); animation:spin 0.8s linear infinite;
+      }
+      @keyframes spin{to{transform:rotate(360deg)}}
+      @media (prefers-reduced-motion: reduce){
+        .spinner{animation:none}
+        html{scroll-behavior:auto}
+        .progress > div{transition:none}
+      }
+
+      /* honeypot：真人看不到、也不會填 */
+      .hp{position:absolute !important; left:-9999px !important; top:-9999px !important; width:1px; height:1px; opacity:0; overflow:hidden}
+
+      .fineprint{color:var(--ink2); font-size:.85rem; margin-top:16px}
+
+      .sr-only{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
+      .step{display:none}
+      .step.active{display:block}
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <!-- ================= 問卷 ================= -->
+      <section class="card" aria-label="老屋簡易評估問卷">
+        <div class="card-head">
+          <div class="brandline">包租翁 MAX HOUSE</div>
+          <h1>老屋簡易評估</h1>
+        </div>
+        <div class="card-body">
+
+          <!-- 開場 -->
+          <div class="step active" id="step-intro">
+            <h2 class="q-title">謝謝您來聽老屋創收講座！</h2>
+            <p>先簡單告訴我們房子的狀況，填完會馬上看到一份簡易評估。</p>
+            <p class="q-hint">共 14 題，大部分用點的就好，不確定的選「不確定」。</p>
+            <div class="nav-row">
+              <button type="button" class="btn btn-primary" id="btn-start">開始填寫</button>
+            </div>
+          </div>
+
+          <!-- 題目（JS 產生） -->
+          <div class="step" id="step-quiz">
+            <div class="progress" aria-hidden="true"><div id="progress-bar" style="width:0%"></div></div>
+            <div class="progress-label" id="progress-label"></div>
+            <div id="question-slot"></div>
+            <p class="error-msg" id="quiz-error" role="alert"></p>
+            <div class="nav-row">
+              <button type="button" class="btn btn-ghost" id="btn-back">上一題</button>
+              <button type="button" class="btn btn-primary" id="btn-next">下一題</button>
+            </div>
+          </div>
+
+          <!-- 個資同意 -->
+          <div class="step" id="step-consent">
+            <div class="progress" aria-hidden="true"><div style="width:100%"></div></div>
+            <div class="progress-label">最後一步</div>
+            <h2 class="q-title">最後，請確認個資同意</h2>
+            <div class="consent-box" id="consent-text"></div>
+            <label class="consent-check">
+              <input type="checkbox" id="consent-check" />
+              <span>我已閱讀並同意上面的個資使用說明</span>
+            </label>
+            <p class="error-msg" id="consent-error" role="alert"></p>
+            <div class="nav-row">
+              <button type="button" class="btn btn-ghost" id="btn-consent-back">回上一題</button>
+              <button type="button" class="btn btn-primary" id="btn-to-result">看我的簡易評估</button>
+            </div>
+          </div>
+
+          <!-- 評估結果＋意願（同一次送出） -->
+          <div class="step" id="step-result">
+            <h2 class="q-title">您的簡易評估</h2>
+            <p style="margin-bottom:0">依您填的內容，先整理幾個可以考慮的方向。實際能怎麼做，要進一步了解屋況才能確定。</p>
+            <div class="eval-list" id="eval-list"></div>
+
+            <div class="ask-box" id="ask-box">
+              <h2 class="q-title" style="font-size:1.15rem">想進一步談談嗎？</h2>
+              <p class="q-hint">選好之後，您的答案會跟著這個選擇一起送出。</p>
+              <div class="nav-row" style="margin-top:14px">
+                <button type="button" class="btn btn-accent" id="btn-yes">想往下談</button>
+                <button type="button" class="btn btn-ghost" id="btn-no" style="flex:1">先不用</button>
+              </div>
+            </div>
+
+            <div id="send-status"></div>
+          </div>
+
+          <!-- honeypot -->
+          <div class="hp" aria-hidden="true">
+            <label>請不要填寫此欄位<input type="text" id="hp-website" tabindex="-1" autocomplete="off" /></label>
+          </div>
+
+        </div>
+      </section>
+
+      <p class="fineprint" style="text-align:center">這份問卷是簡易評估，實際狀況仍需進一步確認。</p>
+
+    </main>
+
+    <script src="config.js"></script>
+    <script>
+      /* 網址和 LINE 設定在 config.js，部署時改那個檔案就好。
+         同意文字改了，CONSENT_VERSION 要和 Code.gs 一起改。 */
+      var SITE = window.PINGGU || {};
+      var CONFIG = {
+        APPS_SCRIPT_URL: SITE.APPS_SCRIPT_URL || '',
+        LINE_URL: SITE.LINE_URL || 'https://line.me/R/ti/p/@kev7865s',
+        LIFF_ID: SITE.LIFF_ID || '',
+        CONSENT_VERSION: 'v2026-12-10',
+        CONSENT_TEXT: '蒐集者：包租翁（MAX HOUSE）。\n蒐集目的：回覆您這次的老屋簡易評估、安排後續諮詢，以及與您聯繫確認相關事項。\n資料類別：您在本問卷填寫的稱呼、電話、LINE ID、房屋地址，以及您對房屋狀況與需求的回答。\n保存期間：自您送出問卷起保存 1 年，期間屆滿後刪除。\n儲存地區：您的資料會寫入 Google 試算表保存；Google 試算表服務的伺服器可能位於台灣或台灣以外地區。\n使用方式：您的資料僅供上述目的使用，不會提供給與上述目的無關的第三方。\n您的權利：您可以透過包租翁 LINE 官方帳號（LINE ID：@kev7865s）與我們聯絡，要求查詢或閱覽、提供複製本、補充或更正、停止蒐集、處理或利用，或刪除您的個人資料。\n不提供的影響：如果您不提供稱呼和聯絡方式，我們就無法回覆您的評估結果，也無法與您聯繫安排後續諮詢。'
+      };
+
+      /* ---------- 14 題（取自 repo 的 shared.js legacyDef） ---------- */
+      var QUESTIONS = [
+        { k: 'city', type: 'single', t: '房子在哪個縣市？', o: ['台北市', '新北市', '基隆市', '桃園市'], other: '其他縣市', otherRequired: true, max: 30 },
+        { k: 'address', type: 'text', t: '房子的地址（選填，可以只寫到路段）', opt: true, max: 100, ph: '例：樹林區中山路一段' },
+        { k: 'age', type: 'single', t: '屋齡大約多久？', o: ['未滿 20 年', '20～29 年', '30～39 年', '40 年以上', '不確定'], max: 30 },
+        { k: 'type', type: 'single', t: '是哪一種房子？', o: ['公寓（沒電梯）', '華廈或大樓（有電梯）', '透天'], other: '其他', otherRequired: true, max: 30 },
+        { k: 'size', type: 'single', t: '大約幾坪？', o: ['20 坪以下', '21～30 坪', '31～40 坪', '41～50 坪', '51 坪以上', '不確定'], opt: true, max: 30 },
+        { k: 'use', type: 'single', t: '房子現在怎麼使用？', o: ['自己或家人住', '整層出租中', '分租中', '空著沒用'], other: '其他', max: 60 },
+        { k: 'want', type: 'multi', t: '您最想了解什麼？', o: ['整理後繼續自住', '出租，增加收入', '能不能合法隔套', '老宅延壽等修繕補助', '空屋怎麼處理', '還不確定，想先聽建議'], max: 200 },
+        { k: 'relation', type: 'single', t: '您和這間房子的關係？', o: ['屋主本人', '屋主家人', '受屋主委託'], other: '其他', max: 60 },
+        { k: 'heard', type: 'multi', t: '您是從哪裡知道我們的？', o: ['講座', '親友介紹', 'Threads', 'Facebook', 'LINE', '官網', 'Google 搜尋'], other: '其他', otherRequired: true, max: 200 },
+        { k: 'name', type: 'text', t: '怎麼稱呼您？', ph: '例如：王先生、陳小姐', max: 60 },
+        { k: 'phone', type: 'tel', t: '聯絡電話', ph: '例如：0912345678', max: 20 },
+        { k: 'lineId', type: 'text', t: 'LINE ID', opt: true, ph: '方便用 LINE 聯絡的話可以留', hint: '不留也沒關係，按「下一題」就好。', max: 50 },
+        { k: 'talk', type: 'multi', t: '想怎麼聊？', o: ['電話', 'LINE', '線上視訊', '見面聊'], max: 100 },
+        { k: 'time', type: 'multi', t: '什麼時候比較方便？', o: ['平日上午', '平日下午', '平日晚上', '週末', '都可以'], max: 100 }
+      ];
+
+      /* ---------- 評估規則（取自 repo 的 eval.js，文字已照審查意見修改） ---------- */
+      function has(v, word) { return String(v || '').indexOf(word) >= 0; }
+      var EVAL_RULES = [
+        { when: function (a) { return has(a.want, '出租'); },
+          title: '出租', text: '可以先確認屋況和格局，再評估整層出租或分租哪一種比較適合。' },
+        { when: function (a) { return has(a.want, '隔套'); },
+          title: '合法隔套', text: '要看建物的使用類別、樓層和消防條件，也要看社區規約和相關法規，不是每間都可行，需要實際確認才能判斷。' },
+        { when: function (a) { return has(a.want, '補助'); },
+          title: '修繕補助', text: '各縣市條件不同，以主管機關當期公告為準。' },
+        { when: function (a) { return has(a.want, '自住'); },
+          title: '整理後自住', text: '可以從漏水、管線、進出動線這幾項先檢查，排出整理的優先順序。' },
+        { when: function (a) { return has(a.want, '空屋') || has(a.use, '空著'); },
+          title: '空屋活化', text: '空著的房子可以評估整理後出租或自用，先了解屋況，再決定要投入多少。' },
+        { when: function (a) { return has(a.want, '還不確定'); },
+          title: '先了解也很好', text: '還不確定也沒關係，可以先從屋況了解起，再一起討論可行的方向。' },
+        { when: function (a) { return has(a.age, '30') || has(a.age, '40'); },
+          title: '屋齡提醒', text: '屋齡比較高的房子，建議優先檢查漏水、電線和給排水管線。' },
+        { when: function (a) { return a.relation && a.relation !== '屋主本人'; },
+          title: '屋主同意提醒', text: '之後討論方案時，需要屋主或全體所有權人同意（或有授權）。' }
+      ];
+      var EVAL_FALLBACK = '可以先從屋況了解起，再一起討論可行的方向。';
+
+      /* ---------- 狀態 ---------- */
+      var answers = {};        // k -> 字串（複選用頓號接）
+      var multiSel = {};       // k -> 已選陣列
+      var current = 0;
+      var startedAt = Date.now();
+      var submissionId = makeId();
+      var sending = false;
+      var lineIdToken = '';
+
+      /* ---------- LIFF（選填）：有填 LIFF_ID 且在 LINE 裡打開時，嘗試取得 userId ---------- */
+      function initLiff() {
+        if (!CONFIG.LIFF_ID) return;
+        var s = document.createElement('script');
+        s.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js';
+        s.async = true;
+        s.onload = function () {
+          if (!window.liff) return;
+          try {
+            window.liff.init({ liffId: CONFIG.LIFF_ID }).then(function () {
+              try {
+                if (!window.liff.isLoggedIn || !window.liff.isLoggedIn()) return;
+                // 送 LINE 簽發的 ID token，由 Apps Script 向 LINE 驗證後才取得 userId，不能自己報。
+                var t = window.liff.getIDToken && window.liff.getIDToken();
+                if (t) lineIdToken = String(t);
+              } catch (e) { /* 拿不到也不影響填寫 */ }
+            }).catch(function () { /* 拿不到也不影響填寫 */ });
+          } catch (e) { /* 拿不到也不影響填寫 */ }
+        };
+        s.onerror = function () { /* 載入失敗也不影響填寫 */ };
+        document.head.appendChild(s);
+      }
+      initLiff();
+
+      function makeId() {
+        if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+        return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+      }
+      function $(id) { return document.getElementById(id); }
+      function showStep(id) {
+        ['step-intro', 'step-quiz', 'step-consent', 'step-result'].forEach(function (s) {
+          $(s).classList.toggle('active', s === id);
+        });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      function showError(el, msg) {
+        el.textContent = msg;
+        el.classList.toggle('show', !!msg);
+      }
+
+      /* ---------- 題目渲染 ---------- */
+      function renderQuestion() {
+        var q = QUESTIONS[current];
+        $('progress-bar').style.width = Math.round((current + 1) / QUESTIONS.length * 100) + '%';
+        $('progress-label').textContent = '第 ' + (current + 1) + ' 題，共 ' + QUESTIONS.length + ' 題';
+        $('btn-back').textContent = current === 0 ? '回開頭' : '上一題';
+        $('btn-next').textContent = current === QUESTIONS.length - 1 ? '下一題：個資同意' : '下一題';
+        showError($('quiz-error'), '');
+
+        var slot = $('question-slot');
+        slot.innerHTML = '';
+
+        var h = document.createElement('h2');
+        h.className = 'q-title';
+        h.textContent = q.t;
+        if (q.opt) {
+          var tag = document.createElement('span');
+          tag.className = 'q-optional';
+          tag.textContent = '選填';
+          h.appendChild(tag);
+        }
+        slot.appendChild(h);
+
+        if (q.hint) {
+          var hint = document.createElement('p');
+          hint.className = 'q-hint';
+          hint.textContent = q.hint;
+          slot.appendChild(hint);
+        }
+
+        if (q.type === 'single' || q.type === 'multi') {
+          var box = document.createElement('div');
+          box.className = 'options';
+          box.setAttribute('role', q.type === 'single' ? 'radiogroup' : 'group');
+          var opts = q.o.slice();
+          if (q.other) opts.push(q.other);
+          opts.forEach(function (opt) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'opt ' + q.type;
+            btn.setAttribute('role', q.type === 'single' ? 'radio' : 'checkbox');
+            var selected = isSelected(q, opt);
+            btn.setAttribute('aria-checked', selected ? 'true' : 'false');
+            var mark = document.createElement('span');
+            mark.className = 'box';
+            mark.textContent = '✓';
+            var label = document.createElement('span');
+            label.textContent = opt;
+            btn.appendChild(mark);
+            btn.appendChild(label);
+            btn.addEventListener('click', function () { pickOption(q, opt); });
+            box.appendChild(btn);
+          });
+          slot.appendChild(box);
+
+          if (q.other) {
+            var otherInput = document.createElement('input');
+            otherInput.className = 'text-input other-input';
+            otherInput.id = 'other-input';
+            otherInput.type = 'text';
+            otherInput.maxLength = 30;
+            otherInput.placeholder = q.otherRequired
+              ? '選了「' + q.other + '」的話，請在這裡補充說明（必填）'
+              : '選了「' + q.other + '」的話，可以在這裡補充（選填）';
+            otherInput.value = otherText[q.k] || '';
+            otherInput.style.display = isOtherSelected(q) ? 'block' : 'none';
+            otherInput.addEventListener('input', function () { otherText[q.k] = otherInput.value; });
+            slot.appendChild(otherInput);
+          }
+        } else {
+          var input = document.createElement('input');
+          input.className = 'text-input';
+          input.id = 'text-input';
+          input.type = q.type === 'tel' ? 'tel' : 'text';
+          if (q.type === 'tel') input.setAttribute('inputmode', 'tel');
+          input.maxLength = q.max || 100;
+          input.placeholder = q.ph || '';
+          input.value = answers[q.k] || '';
+          input.setAttribute('autocomplete', q.k === 'name' ? 'name' : (q.k === 'phone' ? 'tel' : 'off'));
+          input.addEventListener('input', function () { answers[q.k] = input.value; });
+          input.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); goNext(); } });
+          slot.appendChild(input);
+        }
+      }
+
+      var otherText = {};
+      function isOtherSelected(q) {
+        if (q.type === 'multi') return (multiSel[q.k] || []).indexOf(q.other) >= 0;
+        return answers[q.k] === q.other || (otherText[q.k] && answers[q.k] && answers[q.k].indexOf(q.other) === 0);
+      }
+      function isSelected(q, opt) {
+        if (q.type === 'multi') return (multiSel[q.k] || []).indexOf(opt) >= 0;
+        if (opt === q.other) return isOtherSelected(q);
+        return answers[q.k] === opt;
+      }
+      function pickOption(q, opt) {
+        showError($('quiz-error'), '');
+        if (q.type === 'multi') {
+          var arr = multiSel[q.k] || (multiSel[q.k] = []);
+          var i = arr.indexOf(opt);
+          if (i >= 0) arr.splice(i, 1); else arr.push(opt);
+          syncMulti(q);
+          renderQuestion();
+          return;
+        }
+        answers[q.k] = opt;
+        renderQuestion();
+        if (!q.other || opt !== q.other) {
+          setTimeout(function () { if (QUESTIONS[current] === q) goNext(); }, 280);
+        } else {
+          var oi = $('other-input');
+          if (oi) oi.focus();
+        }
+      }
+      function syncMulti(q) {
+        var arr = (multiSel[q.k] || []).slice();
+        answers[q.k] = arr.join('、');
+      }
+      // 複選的答案用頓號分隔，所以補充文字裡的頓號換成逗號；補充最多 30 字。
+      function otherClean(k) {
+        return String(otherText[k] || '').replace(/、/g, '，').trim().slice(0, 30);
+      }
+      function finalAnswer(q) {
+        var v = answers[q.k] || '';
+        if (q.other && otherClean(q.k)) {
+          if (q.type === 'multi') {
+            if ((multiSel[q.k] || []).indexOf(q.other) >= 0) {
+              v = (multiSel[q.k] || []).map(function (o) {
+                return o === q.other ? q.other + '：' + otherClean(q.k) : o;
+              }).join('、');
+            }
+          } else if (v === q.other || v.indexOf(q.other) === 0) {
+            v = q.other + '：' + otherClean(q.k);
+          }
+        }
+        return String(v);
+      }
+
+      function validateCurrent() {
+        var q = QUESTIONS[current];
+        if (q.type === 'text' || q.type === 'tel') {
+          var inp = $('text-input');
+          if (inp) answers[q.k] = inp.value.trim();
+        }
+        if (q.type === 'multi') syncMulti(q);
+        var v = finalAnswer(q);
+        if (!q.opt && !v) return '這一題還沒填，請先選一個或寫一點內容。';
+        if (q.otherRequired && isOtherSelected(q) && !(otherText[q.k] || '').trim()) {
+          return '您選了「' + q.other + '」，請在下方欄位填寫補充說明，才能繼續。';
+        }
+        if (q.k === 'phone' && v) {
+          if (!/^0[0-9\s-]*$/.test(v)) return '電話只能填數字、空白和減號，並以 0 開頭（例如：0912345678 或 02-23456789）。';
+          var digits = v.replace(/[^\d]/g, '');
+          if (digits.length < 9 || digits.length > 10) return '電話的數字要共 9 到 10 碼，並以 0 開頭（例如：0912345678 或 02-23456789）。';
+        }
+        return '';
+      }
+
+      function goNext() {
+        var err = validateCurrent();
+        if (err) { showError($('quiz-error'), err); return; }
+        if (current < QUESTIONS.length - 1) {
+          current++;
+          renderQuestion();
+        } else {
+          showStep('step-consent');
+        }
+      }
+      function goBack() {
+        if (current === 0) { showStep('step-intro'); return; }
+        current--;
+        renderQuestion();
+      }
+
+      /* ---------- 評估 ---------- */
+      function buildEval() {
+        var a = {};
+        QUESTIONS.forEach(function (q) { a[q.k] = finalAnswer(q); });
+        var items = [];
+        EVAL_RULES.forEach(function (r) { if (r.when(a)) items.push(r); });
+        if (!items.length) items.push({ title: '簡易評估', text: EVAL_FALLBACK });
+        return items;
+      }
+
+      /* ---------- 送出（答案＋意願一次送） ---------- */
+      function getSrc() {
+        try {
+          var s = new URLSearchParams(window.location.search).get('src') || '';
+          return s.replace(/[^A-Za-z0-9_\-]/g, '').slice(0, 50);
+        } catch (e) { return ''; }
+      }
+
+      function submitAll(intent) {
+        if (sending) return;
+        sending = true;
+        $('btn-yes').disabled = true;
+        $('btn-no').disabled = true;
+
+        var status = $('send-status');
+        var a = {};
+        QUESTIONS.forEach(function (q) { a[q.k] = finalAnswer(q); });
+        var payload = {
+          submissionId: submissionId,
+          src: getSrc(),
+          intent: intent,
+          consent: true,
+          consentVersion: CONFIG.CONSENT_VERSION,
+          fillSeconds: Math.round((Date.now() - startedAt) / 1000),
+          website: $('hp-website').value || '',
+          lineIdToken: lineIdToken || ''
+        };
+        QUESTIONS.forEach(function (q) { payload[q.k] = a[q.k]; });
+
+        // rejected = 接收端明確退回（重送也不會成功），只留 LINE 聯絡方式。
+        // 失敗後不重新開放兩個意願按鈕，重送一律沿用第一次選的意願，畫面和試算表才會一致。
+        function fail(msg, rejected) {
+          sending = false;
+          status.innerHTML = '';
+          var box = document.createElement('div');
+          box.className = 'status-box status-fail';
+          box.setAttribute('role', 'alert');
+          var strong = document.createElement('strong');
+          strong.textContent = rejected ? '送出失敗。' : '送出失敗，請稍後再試。';
+          box.appendChild(strong);
+          box.appendChild(document.createTextNode(' ' + (msg || '這次沒有送成功。')));
+          box.appendChild(document.createElement('br'));
+          box.appendChild(document.createTextNode(rejected ? '請直接透過 LINE 跟我們聯絡：' : '您可以再送一次，或直接透過 LINE 跟我們聯絡：'));
+          var row = document.createElement('div');
+          row.className = 'nav-row';
+          var retry = document.createElement('button');
+          retry.type = 'button';
+          retry.className = 'btn btn-accent';
+          retry.textContent = '再送一次';
+          retry.addEventListener('click', function () { submitAll(intent); });
+          var line = document.createElement('a');
+          line.className = 'btn btn-line';
+          line.href = CONFIG.LINE_URL;
+          line.target = '_blank';
+          line.rel = 'noopener';
+          line.textContent = '加入包租翁 LINE';
+          if (!rejected) row.appendChild(retry);
+          row.appendChild(line);
+          box.appendChild(row);
+          status.appendChild(box);
+          box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function extractCaseNo(parsed) {
+          if (!parsed) return '';
+          var raw = parsed.caseNo != null ? parsed.caseNo
+            : (parsed.caseNumber != null ? parsed.caseNumber
+            : (parsed.case_number != null ? parsed.case_number : ''));
+          var s = String(raw == null ? '' : raw).trim();
+          return /^\d{6}$/.test(s) ? s : '';
+        }
+
+        function ok(caseNo) {
+          sending = false;
+          $('ask-box').style.display = 'none';
+          status.innerHTML = '';
+          var box = document.createElement('div');
+          box.className = 'status-box status-ok';
+          var strong = document.createElement('strong');
+          if (intent === '想往下談') {
+            strong.textContent = '好的，已經收到您的資料。';
+            box.appendChild(strong);
+            box.appendChild(document.createTextNode(' 有需要也可以在 LINE 上聯絡我們。'));
+          } else {
+            strong.textContent = '沒問題，謝謝您花時間填寫。';
+            box.appendChild(strong);
+            box.appendChild(document.createTextNode(' 之後有需要，可以在 LINE 上聯絡我們。'));
+          }
+          if (caseNo) {
+            var caseLine = document.createElement('div');
+            caseLine.className = 'case-no-line';
+            caseLine.appendChild(document.createTextNode('感謝您的填寫，您的案號為 '));
+            var caseStrong = document.createElement('strong');
+            caseStrong.textContent = caseNo;
+            caseLine.appendChild(caseStrong);
+            box.appendChild(caseLine);
+            var q = document.createElement('div');
+            q.appendChild(document.createTextNode('請記下案號，之後可以用案號和電話'));
+            var qa = document.createElement('a');
+            qa.href = 'query.html';
+            qa.textContent = '查詢進度';
+            q.appendChild(qa);
+            q.appendChild(document.createTextNode('。'));
+            box.appendChild(q);
+          }
+          {
+            var row = document.createElement('div');
+            row.className = 'nav-row';
+            var line = document.createElement('a');
+            line.className = 'btn btn-line';
+            line.href = CONFIG.LINE_URL;
+            line.target = '_blank';
+            line.rel = 'noopener';
+            line.textContent = '加入包租翁 LINE';
+            row.appendChild(line);
+            box.appendChild(row);
+          }
+          status.appendChild(box);
+          box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        status.innerHTML = '<div class="status-box status-sending"><span class="spinner"></span>正在送出，請稍等一下…</div>';
+
+        if (!CONFIG.APPS_SCRIPT_URL) {
+          setTimeout(function () {
+            fail('問卷的送出功能還沒有開通。', true);
+          }, 600);
+          return;
+        }
+
+        var done = false;
+        var timer = setTimeout(function () {
+          if (!done) { done = true; fail('網路比較慢，這次沒有送成功。'); }
+        }, 15000);
+
+        fetch(CONFIG.APPS_SCRIPT_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        }).then(function (res) {
+          return res.text();
+        }).then(function (text) {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          var parsed = null;
+          try { parsed = JSON.parse(text); } catch (e) { }
+          if (parsed && parsed.ok) ok(extractCaseNo(parsed));
+          else if (parsed && parsed.error && parsed.error !== 'busy' && parsed.error !== 'error') fail('系統沒有收下這份資料。', true);
+          else fail('這次沒有送成功。');
+        }).catch(function () {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          fail('這次沒有送成功。');
+        });
+      }
+
+      /* ---------- 事件綁定 ---------- */
+      $('btn-start').addEventListener('click', function () {
+        startedAt = Date.now();
+        showStep('step-quiz');
+        renderQuestion();
+      });
+      $('btn-next').addEventListener('click', goNext);
+      $('btn-back').addEventListener('click', goBack);
+      $('btn-consent-back').addEventListener('click', function () {
+        showStep('step-quiz');
+        renderQuestion();
+      });
+      (function () {
+        var box = $('consent-text');
+        CONFIG.CONSENT_TEXT.split('\n').forEach(function (line) {
+          var p = document.createElement('p');
+          p.textContent = line;
+          box.appendChild(p);
+        });
+        var ver = document.createElement('p');
+        ver.textContent = '（同意文字版本：' + CONFIG.CONSENT_VERSION + '）';
+        box.appendChild(ver);
+      })();
+      $('btn-to-result').addEventListener('click', function () {
+        if (!$('consent-check').checked) {
+          showError($('consent-error'), '請先勾選同意，才能看評估結果。');
+          return;
+        }
+        showError($('consent-error'), '');
+        var list = $('eval-list');
+        list.innerHTML = '';
+        buildEval().forEach(function (item) {
+          var div = document.createElement('div');
+          div.className = 'eval-item';
+          var strong = document.createElement('strong');
+          strong.textContent = item.title;
+          div.appendChild(strong);
+          div.appendChild(document.createTextNode(item.text));
+          list.appendChild(div);
+        });
+        showStep('step-result');
+      });
+      $('btn-yes').addEventListener('click', function () { submitAll('想往下談'); });
+      $('btn-no').addEventListener('click', function () { submitAll('先不用'); });
+
+    </script>
+  </body>
+</html>
