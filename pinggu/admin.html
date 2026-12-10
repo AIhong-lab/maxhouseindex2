@@ -28,6 +28,10 @@
   .tabs button.on { outline: 3px solid #f0b429; }
   .row { border: 1px solid #dfe5df; border-radius: 10px; padding: 12px; margin: 10px 0; cursor: pointer; }
   .row:hover { border-color: #1f6f5c; }
+  .row .due { color: #b3261e; font-weight: 700; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+  .filters button { margin: 0; }
+  .filters button.on { outline: 3px solid #f0b429; }
   .row.sel { border-color: #1f6f5c; background: #eef6f2; }
   .row .t { font-weight: 700; }
   .row .m { color: #566058; font-size: 14px; }
@@ -61,6 +65,13 @@
 
     <div class="card" id="panel-cases">
       <h2>案件追蹤</h2>
+      <div class="filters">
+        <button type="button" class="ghost on" id="view-all">全部案件</button>
+        <button type="button" class="ghost" id="view-due">今天要聯絡</button>
+      </div>
+      <p class="hint" id="due-hint" style="display:none">下次聯絡日是今天或已經過了、而且還沒結束的案件，日期早的排前面。處理完請改「下次聯絡」的日期，或把狀態改成完整立案、暫不需要。</p>
+      <label for="f-filter">狀態</label>
+      <select id="f-filter"><option value="">全部狀態</option></select>
       <label for="search">搜尋（案號、電話或稱呼）</label>
       <input id="search" type="text" placeholder="例如：100001 或 0912345678 或 王先生" autocomplete="off">
       <button id="btn-search" type="button">搜尋</button>
@@ -122,6 +133,13 @@
   var page = 1;
   var currentCase = '';
   var totalRows = 0;
+  var dueOnly = false;
+
+  STATUS_LIST.forEach(function (s) {
+    var o = document.createElement('option');
+    o.value = s; o.textContent = s;
+    $('f-filter').appendChild(o);
+  });
 
   function $(id) { return document.getElementById(id); }
   function api(data) {
@@ -182,9 +200,10 @@
 
   function loadList() {
     $('list-err').textContent = '';
-    api({ action: 'admin_list', adminToken: token, page: page, pageSize: 20, search: $('search').value.trim() }).then(function (json) {
+    api({ action: 'admin_list', adminToken: token, page: page, pageSize: 20, search: $('search').value.trim(), status: $('f-filter').value, due: dueOnly }).then(function (json) {
       if (!json || json.ok !== true) { $('list-err').textContent = '讀不到案件，請確認登入狀態。'; return; }
       totalRows = json.total;
+      $('view-due').textContent = '今天要聯絡（' + (json.dueCount || 0) + '）';
       var pages = Math.max(1, Math.ceil(json.total / json.pageSize));
       $('list-info').textContent = '共 ' + json.total + ' 筆，第 ' + json.page + ' / ' + pages + ' 頁。';
       $('btn-prev').disabled = json.page <= 1;
@@ -199,8 +218,16 @@
         t.textContent = '案號 ' + r.caseNo + '｜' + r.status;
         var m = document.createElement('div');
         m.className = 'm';
-        m.textContent = r.name + '｜' + r.city + '｜' + r.want + '｜送出：' + r.submittedAt + (r.nextContact ? '｜下次聯絡：' + r.nextContact : '');
+        m.textContent = r.name + '｜' + r.city + '｜' + r.want + '｜送出：' + r.submittedAt + '｜';
+        var nc = document.createElement('span');
+        if (r.nextContact) {
+          nc.textContent = '下次聯絡：' + r.nextContact + (r.overdue ? '（已過期）' : (r.nextContact === json.today ? '（今天）' : ''));
+          if (r.overdue || r.nextContact === json.today) nc.className = 'due';
+        } else {
+          nc.textContent = '還沒排下次聯絡';
+        }
         div.appendChild(t);
+        m.appendChild(nc);
         div.appendChild(m);
         div.onclick = function () {
           var old = list.querySelector('.row.sel');
@@ -210,12 +237,27 @@
         };
         list.appendChild(div);
       });
-      if (!json.total) $('list-info').textContent = $('search').value.trim() ? '找不到符合的案件，請換個關鍵字。' : '目前還沒有案件。';
+      if (!json.total) {
+        $('list-info').textContent = ($('search').value.trim() || $('f-filter').value)
+          ? '找不到符合的案件，請換個條件。'
+          : (dueOnly ? '今天沒有要聯絡的案件。' : '目前還沒有案件。');
+      }
     }).catch(function () {
       $('list-err').textContent = '讀不到案件，請確認網路。';
     });
   }
 
+  function setView(due) {
+    dueOnly = due;
+    $('view-all').classList.toggle('on', !due);
+    $('view-due').classList.toggle('on', due);
+    $('due-hint').style.display = due ? 'block' : 'none';
+    page = 1;
+    loadList();
+  }
+  $('view-all').onclick = function () { setView(false); };
+  $('view-due').onclick = function () { setView(true); };
+  $('f-filter').onchange = function () { page = 1; loadList(); };
   $('btn-search').onclick = function () { page = 1; loadList(); };
   $('btn-prev').onclick = function () { if (page > 1) { page--; loadList(); } };
   $('btn-next').onclick = function () { page++; loadList(); };

@@ -22,6 +22,8 @@ var CASE_COUNTER_KEY = 'CASE_COUNTER';
 var CASE_START = 100000; // 第一個案號是 100000，之後遞增，6 位數字。
 var ADMIN_TOKEN_MIN = 16;
 
+// 已結束的狀態：不會出現在「今天要聯絡」清單。
+var STATUS_DONE = ['完整立案', '暫不需要'];
 var STATUS_LIST = ['新進', '想往下談', '已約看現場', '已看現場', '方案確認中', '已簽約', '已開工', '完整立案', '暫不需要'];
 
 var LIMITS = {
@@ -472,12 +474,28 @@ function handleAdmin_(d) {
   return reply_({ ok: false, error: 'bad_action' });
 }
 
-// 案件列表：分頁，可用案號、電話、稱呼搜尋。最新送出的排在最前面。
+// 案件列表：分頁，可用案號、電話、稱呼搜尋，可依狀態篩選。最新送出的排在最前面。
+// due 為 true 時只列「今天要聯絡」：下次聯絡日是今天或已經過了，而且案件還沒結束；日期早的排前面。
+// dueCount 是今天要聯絡的總筆數，不受搜尋和篩選影響。
 function adminList_(d) {
   var page = Math.max(1, Math.floor(Number(d.page)) || 1);
   var pageSize = Math.min(50, Math.max(1, Math.floor(Number(d.pageSize)) || 20));
   var search = String(d.search || '').trim();
+  var statusFilter = String(d.status || '').trim();
+  if (statusFilter && STATUS_LIST.indexOf(statusFilter) === -1) return reply_({ ok: false, error: 'bad_status' });
+  var today = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
+  var isDue = function (r) {
+    var n = r['下次聯絡'];
+    return /^\d{4}-\d{2}-\d{2}$/.test(n) && n <= today && STATUS_DONE.indexOf(r.status) === -1;
+  };
   var rows = readAllRows_().rows.reverse();
+  var dueCount = rows.filter(isDue).length;
+  if (d.due === true) {
+    rows = rows.filter(isDue).sort(function (a, b) {
+      return a['下次聯絡'] < b['下次聯絡'] ? -1 : (a['下次聯絡'] > b['下次聯絡'] ? 1 : 0);
+    });
+  }
+  if (statusFilter) rows = rows.filter(function (r) { return r.status === statusFilter; });
   if (search) {
     var searchDigits = normalizePhone_(search);
     rows = rows.filter(function (r) {
@@ -497,10 +515,11 @@ function adminList_(d) {
       address: r['地址'], age: r['屋齡'], type: r['房屋類型'], size: r['坪數'],
       use: r['目前使用'], want: r['想了解'], relation: r['與房子的關係'],
       heard: r['從哪裡知道'], talk: r['想怎麼聊'], time: r['方便時段'],
-      evalSummary: r['評估摘要'], hasLineUser: !!r['LINE userId']
+      evalSummary: r['評估摘要'], hasLineUser: !!r['LINE userId'],
+      overdue: isDue(r) && r['下次聯絡'] < today
     };
   });
-  return reply_({ ok: true, total: total, page: page, pageSize: pageSize, rows: pageRows });
+  return reply_({ ok: true, total: total, page: page, pageSize: pageSize, dueCount: dueCount, today: today, rows: pageRows });
 }
 
 // 依案號改狀態、下次聯絡、備註。狀態一定要在清單裡。
