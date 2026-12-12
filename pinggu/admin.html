@@ -216,7 +216,7 @@
       <p class="hint" id="due-hint" style="display:none">下次聯絡日是今天或已經過了、而且還沒結束的案件，日期早的排前面。處理完請改「下次聯絡」的日期，或把狀態改成完整立案、暫不需要。</p>
       <div class="tablewrap hidden" id="tablewrap">
         <table>
-          <thead><tr><th>案號</th><th>狀態</th><th>稱呼</th><th>電話</th><th>縣市</th><th>想了解</th><th>下次聯絡</th><th>送出時間</th><th><span class="sr">操作</span></th></tr></thead>
+          <thead><tr><th>案號</th><th>狀態</th><th>稱呼</th><th>電話</th><th>縣市</th><th>房屋創收</th><th>下次聯絡</th><th>送出時間</th><th><span class="sr">操作</span></th></tr></thead>
           <tbody id="list"></tbody>
         </table>
       </div>
@@ -784,7 +784,7 @@
        ['LINE 身分', r.hasLineUser ? '已連結（對方在 LINE 傳「查詢」可直接查進度）' : '']]],
      ['房子', [['地址', [r.city, r.address].filter(Boolean).join(' ')], ['屋齡', r.age], ['類型', r.type], ['坪數', r.size],
        ['目前使用', r.use], ['關係', r.relation]]],
-     ['需求', [['想了解', r.want], ['意願', r.intent], ['評估摘要', r.evalSummary]]],
+     ['需求', [['房屋創收', r.want], ['意願', r.intent], ['評估摘要', r.evalSummary]]],
      ['紀錄', [['來源', r.src], ['從哪裡知道', r.heard], ['送出時間', r.submittedAt], ['更新時間', r.updatedAt]]]
     ].forEach(function (g) {
       var items = g[1].filter(function (p) { return !!p[1]; });

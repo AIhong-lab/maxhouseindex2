@@ -266,7 +266,7 @@
         { k: 'type', type: 'single', t: '是哪一種房子？', o: ['公寓（沒電梯）', '華廈或大樓（有電梯）', '透天'], other: '其他', otherRequired: true, max: 30 },
         { k: 'size', type: 'single', t: '大約幾坪？', o: ['20 坪以下', '21～30 坪', '31～40 坪', '41～50 坪', '51 坪以上', '不確定'], opt: true, max: 30 },
         { k: 'use', type: 'single', t: '房子現在怎麼使用？', o: ['自己或家人住', '整層出租中', '分租中', '空著沒用'], other: '其他', max: 60 },
-        { k: 'want', type: 'multi', t: '您最想了解什麼？', o: ['整理後繼續自住', '出租，增加收入', '能不能合法隔套', '老宅延壽等修繕補助', '空屋怎麼處理', '還不確定，想先聽建議'], max: 200 },
+        { k: 'want', type: 'multi', t: '房屋創收，您想走哪一條路？', o: ['老宅延壽：申請政府補助，修房子外面', '一房養三房：想咨詢自己房子，是否也能創造一房養三房', '零成本包租：交給包租翁，房產活化天使投資人（50～200 萬）', '還沒想好，先聽包租翁建議'], max: 200 },
         { k: 'relation', type: 'single', t: '您和這間房子的關係？', o: ['屋主本人', '屋主家人', '受屋主委託'], other: '其他', max: 60 },
         { k: 'heard', type: 'multi', t: '您是從哪裡知道我們的？', o: ['講座', '親友介紹', 'Threads', 'Facebook', 'LINE', '官網', 'Google 搜尋'], other: '其他', otherRequired: true, max: 200 },
         { k: 'name', type: 'text', t: '怎麼稱呼您？', ph: '例如：王先生、陳小姐', max: 60 },
@@ -279,17 +279,15 @@
       /* ---------- 評估規則（取自 repo 的 eval.js，文字已照審查意見修改） ---------- */
       function has(v, word) { return String(v || '').indexOf(word) >= 0; }
       var EVAL_RULES = [
-        { when: function (a) { return has(a.want, '出租'); },
-          title: '出租', text: '可以先確認屋況和格局，再評估整層出租或分租哪一種比較適合。' },
-        { when: function (a) { return has(a.want, '隔套'); },
-          title: '合法隔套', text: '要看建物的使用類別、樓層和消防條件，也要看社區規約和相關法規，不是每間都可行，需要實際確認才能判斷。' },
-        { when: function (a) { return has(a.want, '補助'); },
-          title: '修繕補助', text: '各縣市條件不同，以主管機關當期公告為準。' },
-        { when: function (a) { return has(a.want, '自住'); },
-          title: '整理後自住', text: '可以從漏水、管線、進出動線這幾項先檢查，排出整理的優先順序。' },
-        { when: function (a) { return has(a.want, '空屋') || has(a.use, '空著'); },
+        { when: function (a) { return has(a.want, '老宅延壽'); },
+          title: '老宅延壽', text: '各縣市補助條件不同，以主管機關當期公告為準。' },
+        { when: function (a) { return has(a.want, '一房養三房'); },
+          title: '一房養三房', text: '要先看建物的使用類別、格局、樓層和消防條件，確認能不能合法隔間出租，再一起試算租金。' },
+        { when: function (a) { return has(a.want, '零成本包租'); },
+          title: '零成本包租', text: '包租翁出資整修、包租代管，要先看屋況和地點，評估這間房子適不適合。' },
+        { when: function (a) { return has(a.use, '空著'); },
           title: '空屋活化', text: '空著的房子可以評估整理後出租或自用，先了解屋況，再決定要投入多少。' },
-        { when: function (a) { return has(a.want, '還不確定'); },
+        { when: function (a) { return has(a.want, '還沒想好'); },
           title: '先了解也很好', text: '還不確定也沒關係，可以先從屋況了解起，再一起討論可行的方向。' },
         { when: function (a) { return has(a.age, '30') || has(a.age, '40'); },
           title: '屋齡提醒', text: '屋齡比較高的房子，建議優先檢查漏水、電線和給排水管線。' },
@@ -628,7 +626,7 @@
         // 接收端退回時，把代碼換成看得懂的話；代碼留在最後，方便回報問題。
         function rejectText(code) {
           var c = code.replace(/[^A-Za-z0-9_]/g, '').slice(0, 30);
-          var names = { city: '縣市', address: '地址', age: '屋齡', type: '房屋類型', size: '坪數', use: '目前使用', want: '想了解',
+          var names = { city: '縣市', address: '地址', age: '屋齡', type: '房屋類型', size: '坪數', use: '目前使用', want: '房屋創收',
             relation: '和房子的關係', heard: '從哪裡知道', name: '稱呼', phone: '電話', lineId: 'LINE ID', talk: '想怎麼聊', time: '方便時段' };
           var m = c.match(/^(?:bad|missing|too_long|bad_type)_([A-Za-z]+)$/);
           var text;
