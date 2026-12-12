@@ -58,7 +58,10 @@ var ALLOWED = {
   type: ['公寓（沒電梯）', '華廈或大樓（有電梯）', '透天'],
   size: ['20 坪以下', '21～30 坪', '31～40 坪', '41～50 坪', '51 坪以上', '不確定'],
   use: ['自己或家人住', '整層出租中', '分租中', '空著沒用'],
-  want: ['整理後繼續自住', '出租，增加收入', '能不能合法隔套', '老宅延壽等修繕補助', '空屋怎麼處理', '還不確定，想先聽建議'],
+  // 前四個是 12/12 改的「房屋創收」選項；後面六個是舊選項，留著讓還開著舊頁面的人送得出去。
+  want: ['老宅延壽：申請政府補助，修房子外面', '一房養三房：想咨詢自己房子，是否也能創造一房養三房',
+    '零成本包租：交給包租翁，房產活化天使投資人（50～200 萬）', '還沒想好，先聽包租翁建議',
+    '整理後繼續自住', '出租，增加收入', '能不能合法隔套', '老宅延壽等修繕補助', '空屋怎麼處理', '還不確定，想先聽建議'],
   relation: ['屋主本人', '屋主家人', '受屋主委託'],
   heard: ['講座', '親友介紹', 'Threads', 'Facebook', 'LINE', '官網', 'Google 搜尋'],
   talk: ['電話', 'LINE', '線上視訊', '見面聊'],
@@ -341,12 +344,11 @@ function evalSummary_(d) {
   var want = String(d.want || ''), use = String(d.use || '');
   var age = String(d.age || ''), relation = String(d.relation || '');
   var out = [];
-  if (want.indexOf('出租') >= 0) out.push('出租');
-  if (want.indexOf('隔套') >= 0) out.push('合法隔套');
-  if (want.indexOf('補助') >= 0) out.push('修繕補助');
-  if (want.indexOf('自住') >= 0) out.push('整理後自住');
-  if (want.indexOf('空屋') >= 0 || use.indexOf('空著') >= 0) out.push('空屋活化');
-  if (want.indexOf('還不確定') >= 0) out.push('先了解也很好');
+  if (want.indexOf('老宅延壽') >= 0) out.push('老宅延壽');
+  if (want.indexOf('一房養三房') >= 0) out.push('一房養三房');
+  if (want.indexOf('零成本包租') >= 0) out.push('零成本包租');
+  if (use.indexOf('空著') >= 0) out.push('空屋活化');
+  if (want.indexOf('還沒想好') >= 0 || want.indexOf('還不確定') >= 0) out.push('先了解也很好');
   if (age.indexOf('30') >= 0 || age.indexOf('40') >= 0) out.push('屋齡提醒');
   if (relation && relation !== '屋主本人') out.push('屋主同意提醒');
   return out.join('／');
