@@ -4,9 +4,21 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="robots" content="noindex" />
     <link rel="icon" href="data:," />
     <title>老屋簡易評估｜包租翁 MAX HOUSE</title>
+    <meta name="description" content="家裡老屋空著？回答 14 題，馬上看到簡易評估，知道這間房子可以往哪個方向走。" />
+    <link rel="canonical" href="https://aihong-lab.github.io/maxhouseindex2/pinggu/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="包租翁 MAX HOUSE" />
+    <meta property="og:locale" content="zh_TW" />
+    <meta property="og:title" content="老屋簡易評估｜包租翁 MAX HOUSE" />
+    <meta property="og:description" content="家裡老屋空著？回答 14 題，馬上看到簡易評估，知道這間房子可以往哪個方向走。" />
+    <meta property="og:url" content="https://aihong-lab.github.io/maxhouseindex2/pinggu/" />
+    <meta property="og:image" content="https://aihong-lab.github.io/maxhouseindex2/Image_7a1f19.jpg" />
+    <meta property="og:image:width" content="1024" />
+    <meta property="og:image:height" content="602" />
+    <meta property="og:image:alt" content="整理好的出租套房客廳" />
+    <meta name="twitter:card" content="summary_large_image" />
     <style>
       button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
       body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
@@ -56,6 +68,8 @@
         font-family:"Noto Serif TC", "Songti TC", "PMingLiU", serif; font-weight:900; font-size:1.65rem; line-height:1.3; margin:6px 0 2px;
       }
       .card-body{padding:24px}
+      .card-body p, .q-title, .q-hint{text-wrap:pretty}
+      .nowrap{white-space:nowrap}
 
       .progress{height:8px; background:var(--surface2); border-radius:99px; overflow:hidden; margin-bottom:8px}
       .progress > div{height:100%; background:var(--brand); border-radius:99px; transition:width .35s ease}
@@ -176,8 +190,8 @@
           <!-- 開場 -->
           <div class="step active" id="step-intro">
             <h2 class="q-title">歡迎填寫老屋簡易評估</h2>
-            <p>先簡單告訴我們房子的狀況，填完會馬上看到一份簡易評估。</p>
-            <p class="q-hint">共 14 題，大部分用點的就好，不確定的選「不確定」。</p>
+            <p>先簡單告訴我們房子的狀況，填完會馬上看到一份<span class="nowrap">簡易評估。</span></p>
+            <p class="q-hint">共 14 題，大部分用點的就好，不確定的選<span class="nowrap">「不確定」。</span></p>
             <div class="nav-row">
               <button type="button" class="btn btn-primary" id="btn-start">開始填寫</button>
             </div>
