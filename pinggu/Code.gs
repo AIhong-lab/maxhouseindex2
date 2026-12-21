@@ -40,9 +40,23 @@ var QUERY_MAX_FAIL_PER_MINUTE = 30;   // 全站每分鐘最多查錯幾次
 var KEEP_DAYS = 365;
 
 
+// 案件狀態：前 10 個是包租翁老屋案件的 10 步（12/21 Rick 和 Max 定），順序就是步驟順序，
+// 後面兩個是結束狀態。屋主在查詢頁和 LINE 也看得到狀態，所以字眼要對外看得懂，不寫「免費」。
+// admin.html 裡的 STATUS_LIST 要跟這裡一模一樣。
+var STATUS_STEPS = ['進件', '簡易評估', '諮詢', '實際評估中', '看現場', '報告', '報價及方案', '定案討論', '已簽約', '執行中'];
+var STATUS_LIST = STATUS_STEPS.concat(['完成', '暫不需要']);
 // 已結束的狀態：不會出現在「今天要聯絡」清單。
-var STATUS_DONE = ['完整立案', '暫不需要'];
-var STATUS_LIST = ['新進', '想往下談', '已約看現場', '已看現場', '方案確認中', '已簽約', '已開工', '完整立案', '暫不需要'];
+var STATUS_DONE = ['完成', '暫不需要'];
+// 舊狀態（12/21 以前）對應到新的步驟。試算表裡的舊字不用改，讀出來時自動換；下次在後台儲存就會寫成新的字。
+var STATUS_LEGACY = {
+  '新進': '簡易評估', '想往下談': '簡易評估', '已約看現場': '看現場', '已看現場': '看現場',
+  '方案確認中': '報告', '已開工': '執行中', '完整立案': '完成'
+};
+
+function normalizeStatus_(s) {
+  var v = String(s || '').trim();
+  return Object.prototype.hasOwnProperty.call(STATUS_LEGACY, v) ? STATUS_LEGACY[v] : v;
+}
 
 var LIMITS = {
   submissionId: 64, src: 50, intent: 10, consentVersion: 20,
@@ -159,7 +173,8 @@ function handleQuestionnaire_(d) {
 
   // LINE userId 不收前端自己報的（可以冒用別人的），只收 LINE 驗證過的 LIFF ID token。
   var lineUserId = verifyLiffToken_(d.lineIdToken);
-  var status = d.intent === '想往下談' ? '想往下談' : '暫不需要';
+  // 送出評估頁就是做完第 2 步「簡易評估」；選「先不用」的直接標暫不需要。
+  var status = d.intent === '想往下談' ? '簡易評估' : '暫不需要';
   var now = taipeiNow_();
 
   var lock = LockService.getScriptLock();
@@ -388,7 +403,7 @@ function readAllRows_() {
       obj['下次聯絡'] = Utilities.formatDate(nv, 'Asia/Taipei', 'yyyy-MM-dd');
     }
     obj.caseNo = obj['案號'];
-    obj.status = obj['狀態'];
+    obj.status = normalizeStatus_(obj['狀態']);
     obj._row = i + 2; // 試算表列號，第一列是標題
     rows.push(obj);
   }
