@@ -117,14 +117,14 @@
   #cal-day { margin-top: 12px; }
 
   /* 10 步進度：一格一步，走過的格子是綠色 */
-  .prog { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 2px; width: 120px; height: 8px; }
+  .prog { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; width: 160px; height: 8px; }
   .prog i { background: #dfe5df; border-radius: 2px; }
   .prog i.on { background: #1f6f5c; }
   .prog.end i.on { background: #a9b1aa; }
   .steps-sum { margin: 4px 0 0; font-size: 15px; }
   .steps-sum b { font-variant-numeric: tabular-nums; }
   .funnel { width: 100%; margin-top: 8px; font-size: 15px; }
-  .funnel td { padding: 6px 8px 6px 0; border-top: 1px solid #e6ebe6; vertical-align: middle; }
+  .funnel td { padding: 8px 8px 8px 0; border-top: 1px solid #e6ebe6; vertical-align: middle; }
   .funnel tr:first-child td { border-top: 0; }
   .funnel td.k { width: 2em; color: #566058; font-variant-numeric: tabular-nums; }
   .funnel td.nm { white-space: nowrap; }
@@ -135,13 +135,13 @@
   .funnel tr.btn-row { cursor: pointer; }
   .funnel tr.btn-row:hover { background: #f5f9f7; }
   .funnel tr.endrow td { color: #566058; }
-  .caseprog { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 4px 12px; align-items: center; width: 100%; text-align: left; margin: 0 0 6px; min-height: 0; padding: 8px 12px; background: #fff; color: inherit; font-weight: 400; border: 1px solid #dfe5df; border-radius: 10px; white-space: normal; }
+  .caseprog { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 4px 12px; align-items: center; width: 100%; text-align: left; margin: 0 0 8px; min-height: 44px; padding: 8px 12px; background: #fff; color: inherit; font-weight: 400; border: 1px solid #dfe5df; border-radius: 10px; white-space: normal; }
   .caseprog:hover { border-color: #1f6f5c; background: #f5f9f7; }
   .caseprog .no { font-weight: 700; font-variant-numeric: tabular-nums; }
   .caseprog .st { font-size: 14px; color: #3d463f; white-space: nowrap; }
   .detail-prog { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 8px; }
   .detail-prog .prog { width: 200px; height: 10px; }
-  .detail-prog button { margin: 0; min-height: 36px; padding: 4px 12px; font-size: 14px; }
+  .detail-prog button { margin: 0; min-height: 44px; padding: 8px 16px; font-size: 15px; }
 
   .err { color: #b3261e; margin: 10px 0 0; }
   .ok { color: #1f6f5c; margin: 10px 0 0; }
@@ -205,7 +205,7 @@
           <h3>10 步各有幾案</h3>
           <p class="steps-sum" id="war-steps-sum"></p>
           <table class="funnel"><tbody id="war-steps"></tbody></table>
-          <p class="hint" style="margin:6px 0 0">點一列會打開那一步的案件清單。</p>
+          <p class="hint" style="margin:8px 0 0">點一列會打開那一步的案件清單。</p>
         </div>
         <div>
           <h3>每一案走到哪一步</h3>
