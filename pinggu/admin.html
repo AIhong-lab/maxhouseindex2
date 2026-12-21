@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- 老屋簡易評估｜後台 admin.html（v2，靜態頁面）
-     用途：案件追蹤到完整立案、LINE 設定、部署資訊。
+     用途：案件照 10 步追蹤到完成、LINE 設定、部署資訊。
      部署：把這個檔案放上 GitHub Pages，和問卷頁、查詢頁放在同一個 repo 就好。
      安全：管理員金鑰只留在這一頁的記憶體，重新整理或關掉分頁就要重新登入。
      金鑰不要寫在這個檔案裡，金鑰存在 Apps Script 的 Script Properties。 -->
@@ -115,9 +115,33 @@
   .cal .cnt { font-size: 12px; font-weight: 700; color: #14503f; }
   .cal button.late .cnt { color: #b3261e; }
   #cal-day { margin-top: 12px; }
-  .statlist { width: auto; min-width: 260px; margin-top: 6px; }
-  .statlist td { padding: 4px 16px 4px 0; border: 0; }
-  .statlist td.n { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  /* 10 步進度：一格一步，走過的格子是綠色 */
+  .prog { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 2px; width: 120px; height: 8px; }
+  .prog i { background: #dfe5df; border-radius: 2px; }
+  .prog i.on { background: #1f6f5c; }
+  .prog.end i.on { background: #a9b1aa; }
+  .steps-sum { margin: 4px 0 0; font-size: 15px; }
+  .steps-sum b { font-variant-numeric: tabular-nums; }
+  .funnel { width: 100%; margin-top: 8px; font-size: 15px; }
+  .funnel td { padding: 6px 8px 6px 0; border-top: 1px solid #e6ebe6; vertical-align: middle; }
+  .funnel tr:first-child td { border-top: 0; }
+  .funnel td.k { width: 2em; color: #566058; font-variant-numeric: tabular-nums; }
+  .funnel td.nm { white-space: nowrap; }
+  .funnel td.bar { width: 45%; }
+  .funnel td.bar span { display: block; height: 12px; border-radius: 4px; background: #1f6f5c; min-width: 2px; }
+  .funnel td.bar span.zero { background: #dfe5df; width: 100%; }
+  .funnel td.n { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .funnel tr.btn-row { cursor: pointer; }
+  .funnel tr.btn-row:hover { background: #f5f9f7; }
+  .funnel tr.endrow td { color: #566058; }
+  .caseprog { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 4px 12px; align-items: center; width: 100%; text-align: left; margin: 0 0 6px; min-height: 0; padding: 8px 12px; background: #fff; color: inherit; font-weight: 400; border: 1px solid #dfe5df; border-radius: 10px; white-space: normal; }
+  .caseprog:hover { border-color: #1f6f5c; background: #f5f9f7; }
+  .caseprog .no { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .caseprog .st { font-size: 14px; color: #3d463f; white-space: nowrap; }
+  .detail-prog { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 8px; }
+  .detail-prog .prog { width: 200px; height: 10px; }
+  .detail-prog button { margin: 0; min-height: 36px; padding: 4px 12px; font-size: 14px; }
 
   .err { color: #b3261e; margin: 10px 0 0; }
   .ok { color: #1f6f5c; margin: 10px 0 0; }
@@ -132,9 +156,8 @@
     #panel-cases thead { display: none; }
     .nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .war-grid { grid-template-columns: 1fr; }
-    .statlist, .statlist tbody { display: table; }
-    .statlist tr { display: table-row; }
-    .statlist td { display: table-cell; padding: 4px 16px 4px 0; }
+    .caseprog { grid-template-columns: auto minmax(0, 1fr); }
+    .funnel td.bar { width: 30%; }
     #panel-cases table, #panel-cases tbody, #panel-cases tr.row, #panel-cases td { display: block; }
     tr.row { border-top: 1px solid #e6ebe6; padding: 10px 12px; }
     tbody tr.row:first-child { border-top: 0; }
@@ -179,6 +202,19 @@
       <div class="nums" id="war-nums"></div>
       <div class="war-grid">
         <div>
+          <h3>10 步各有幾案</h3>
+          <p class="steps-sum" id="war-steps-sum"></p>
+          <table class="funnel"><tbody id="war-steps"></tbody></table>
+          <p class="hint" style="margin:6px 0 0">點一列會打開那一步的案件清單。</p>
+        </div>
+        <div>
+          <h3>每一案走到哪一步</h3>
+          <p class="hint" style="margin:0">進行中的案件，走得越前面的排越上面。點一案會跳到那個案件。</p>
+          <div id="war-cases"></div>
+        </div>
+      </div>
+      <div class="war-grid">
+        <div>
           <h3>待辦事項</h3>
           <p class="hint" style="margin:0">依「下次聯絡」日期和案件狀態自動整理，點一筆會跳到那個案件。</p>
           <div id="war-todo"></div>
@@ -193,8 +229,6 @@
           </div>
           <div class="cal" id="cal"></div>
           <div id="cal-day"></div>
-          <h3>各狀態件數</h3>
-          <table class="statlist"><tbody id="war-status"></tbody></table>
         </div>
       </div>
     </div>
@@ -213,7 +247,7 @@
           <button id="btn-search" type="button">搜尋</button>
         </div>
       </div>
-      <p class="hint" id="due-hint" style="display:none">下次聯絡日是今天或已經過了、而且還沒結束的案件，日期早的排前面。處理完請改「下次聯絡」的日期，或把狀態改成完整立案、暫不需要。</p>
+      <p class="hint" id="due-hint" style="display:none">下次聯絡日是今天或已經過了、而且還沒結束的案件，日期早的排前面。處理完請改「下次聯絡」的日期，或把狀態改成完成、暫不需要。</p>
       <div class="tablewrap hidden" id="tablewrap">
         <table>
           <thead><tr><th>案號</th><th>狀態</th><th>稱呼</th><th>電話</th><th>縣市</th><th>房屋創收</th><th>下次聯絡</th><th>送出時間</th><th><span class="sr">操作</span></th></tr></thead>
@@ -228,6 +262,7 @@
       <p class="err" id="list-err"></p>
       <div id="detail" class="hidden">
         <h2 id="detail-title">案件詳情</h2>
+        <div class="detail-prog" id="detail-prog"></div>
         <div class="detail-grid">
           <div id="detail-info"></div>
           <div class="track">
@@ -277,7 +312,9 @@
 <script>
 (function () {
   'use strict';
-  var STATUS_LIST = ['新進', '想往下談', '已約看現場', '已看現場', '方案確認中', '已簽約', '已開工', '完整立案', '暫不需要'];
+  // 前 10 個是包租翁老屋案件的 10 步，後面兩個是結束狀態。要跟 Code.gs 的 STATUS_LIST 一模一樣。
+  var STEPS = ['進件', '簡易評估', '諮詢', '實際評估中', '看現場', '報告', '報價及方案', '定案討論', '已簽約', '執行中'];
+  var STATUS_LIST = STEPS.concat(['完成', '暫不需要']);
   var SITE = window.PINGGU || {};
   var apiUrl = '';
   var token = '';
@@ -293,11 +330,52 @@
 
   STATUS_LIST.forEach(function (s) {
     var o = document.createElement('option');
-    o.value = s; o.textContent = s;
+    o.value = s; o.textContent = STEPS.indexOf(s) !== -1 ? (STEPS.indexOf(s) + 1) + ' ' + s : s;
     $('f-filter').appendChild(o);
   });
 
   function $(id) { return document.getElementById(id); }
+  // 第幾步（1 到 10）；完成算 10，暫不需要和認不得的狀態算 0。
+  function stepOf(status) {
+    var i = STEPS.indexOf(status);
+    if (i !== -1) return i + 1;
+    return status === '完成' ? STEPS.length : 0;
+  }
+  function stepLabel(status) {
+    var n = STEPS.indexOf(status);
+    if (n !== -1) return '第 ' + (n + 1) + ' 步　' + status;
+    return status || '（沒有狀態）';
+  }
+  // 10 格進度條。暫不需要的案子保留走到的格數看不到，所以全部顯示灰色空格。
+  function progBar(status) {
+    var box = document.createElement('span');
+    box.className = 'prog' + (status === '完成' || status === '暫不需要' ? ' end' : '');
+    box.setAttribute('role', 'img');
+    box.setAttribute('aria-label', status === '完成' ? '10 步都完成' : (stepOf(status) ? '10 步走到第 ' + stepOf(status) + ' 步' : status));
+    var n = stepOf(status);
+    for (var i = 0; i < STEPS.length; i++) {
+      var c = document.createElement('i');
+      if (i < n) c.className = 'on';
+      box.appendChild(c);
+    }
+    return box;
+  }
+  // 下拉選單：狀態不在清單裡（例如有人直接在試算表改了別的字），也列出來並提醒重選。
+  function fillStatusSelect(sel, current) {
+    sel.textContent = '';
+    if (current && STATUS_LIST.indexOf(current) === -1) {
+      var x = document.createElement('option');
+      x.value = current; x.textContent = current + '（不在清單，請重選）'; x.selected = true;
+      sel.appendChild(x);
+    }
+    STATUS_LIST.forEach(function (name) {
+      var o = document.createElement('option');
+      o.value = name;
+      o.textContent = STEPS.indexOf(name) !== -1 ? (STEPS.indexOf(name) + 1) + ' ' + name : name;
+      if (name === current) o.selected = true;
+      sel.appendChild(o);
+    });
+  }
   function api(data) {
     return fetch(apiUrl, {
       method: 'POST',
@@ -310,6 +388,7 @@
     });
   }
   var BAD_RESPONSE = '伺服器回應異常，請確認 Apps Script 部署。';
+  var STATUS_MISMATCH = '狀態沒有存進去：後台和 Apps Script 的狀態清單對不上，請確認 Apps Script 已經更新成 10 步的版本。';
   function showTab(name) {
     ['war', 'cases', 'line', 'deploy'].forEach(function (n) {
       $('panel-' + n).classList.toggle('hidden', n !== name);
@@ -361,7 +440,7 @@
     // 登出後連 LINE 設定和 Webhook 網址（裡面有驗證用的金鑰）也清掉。
     ['webhook-url', 's-token', 's-liff'].forEach(function (id) { $(id).value = ''; });
     ['settings-status', 'deploy-status', 'copy-ok'].forEach(function (id) { $(id).textContent = ''; });
-    ['war-nums', 'war-todo', 'cal', 'cal-day', 'war-status', 'war-info'].forEach(function (id) { $(id).textContent = ''; });
+    ['war-nums', 'war-todo', 'cal', 'cal-day', 'war-steps', 'war-steps-sum', 'war-cases', 'war-info', 'detail-prog'].forEach(function (id) { $(id).textContent = ''; });
   };
 
   $('tab-war').onclick = function () { showTab('war'); loadWar(); };
@@ -410,12 +489,7 @@
         var st = td('st', null);
         var ss = document.createElement('select');
         ss.setAttribute('aria-label', '案號 ' + r.caseNo + ' 的狀態');
-        STATUS_LIST.forEach(function (name) {
-          var o = document.createElement('option');
-          o.value = name; o.textContent = name;
-          if (name === r.status) o.selected = true;
-          ss.appendChild(o);
-        });
+        fillStatusSelect(ss, r.status);
         ss.className = badgeClass(r.status).trim();
         ss.onclick = function (ev) { ev.stopPropagation(); };
         ss.onkeydown = function (ev) { ev.stopPropagation(); };
@@ -464,11 +538,12 @@
     });
   }
 
+  // 顏色：結束的灰色；第 1 到 3 步（還沒收費、要趕快約）橘色；第 4 步以後綠色。
   function badgeClass(status) {
-    if (status === '完整立案' || status === '暫不需要') return ' end';
-    if (status === '想往下談') return ' hot';
-    if (status === '新進') return '';
-    return ' go';
+    if (status === '完成' || status === '暫不需要') return ' end';
+    var n = stepOf(status);
+    if (!n) return '';
+    return n <= 3 ? ' hot' : ' go';
   }
 
   // 在列表上直接改狀態：下次聯絡和備註照原樣送回去，不會被清掉。
@@ -480,12 +555,13 @@
       sel.disabled = false;
       if (!json || json.ok !== true) {
         sel.value = r.status;
-        $('list-err').textContent = json && json.error === 'bad_response' ? BAD_RESPONSE : '案號 ' + r.caseNo + ' 的狀態沒有改成功，請再試一次。';
+        $('list-err').textContent = json && json.error === 'bad_response' ? BAD_RESPONSE
+          : (json && json.error === 'bad_status' ? STATUS_MISMATCH : '案號 ' + r.caseNo + ' 的狀態沒有改成功，請再試一次。');
         return;
       }
       r.status = want;
       sel.className = badgeClass(want).trim();
-      if (currentCase === r.caseNo) $('f-status').value = want;
+      if (currentCase === r.caseNo) { $('f-status').value = want; renderDetailProg(want); }
       // 狀態變了，「今天要聯絡」的件數可能跟著變，重新讀一次列表。
       loadList();
     }).catch(function () {
@@ -536,7 +612,7 @@
   $('search').onkeydown = function (ev) { if (ev.key === 'Enter') { page = 1; loadList(); } };
 
   // ===== 戰情：把全部案件讀回來，在這一頁整理成數字、待辦事項和日曆 =====
-  var DONE = ['完整立案', '暫不需要'];
+  var DONE = ['完成', '暫不需要'];
   var WEEK = ['日', '一', '二', '三', '四', '五', '六'];
   function isYmd(v) { return /^\d{4}-\d{2}-\d{2}$/.test(v || ''); }
   function addDays(ymd, n) {
@@ -579,6 +655,19 @@
       $('war-info').textContent = '';
       $('war-err').textContent = '讀不到案件，請確認網路和登入狀態。';
     });
+  }
+
+  // 從戰情點某一步：打開案件追蹤，只列那一步的案件。
+  function jumpToStatus(status) {
+    showTab('cases');
+    dueOnly = false;
+    $('view-all').classList.add('on');
+    $('view-due').classList.remove('on');
+    $('due-hint').style.display = 'none';
+    $('f-filter').value = status;
+    $('search').value = '';
+    page = 1;
+    loadList();
   }
 
   function jumpTo(r) {
@@ -685,22 +774,93 @@
       todo.appendChild(p);
     }
 
-    var st = $('war-status');
-    st.textContent = '';
-    STATUS_LIST.forEach(function (name) {
-      var n = allRows.filter(function (r) { return r.status === name; }).length;
-      var tr = document.createElement('tr');
-      var a = document.createElement('td');
-      var badge = document.createElement('span');
-      badge.className = 'badge' + badgeClass(name);
-      badge.textContent = name;
-      a.appendChild(badge);
-      var c = document.createElement('td'); c.className = 'n'; c.textContent = n + ' 件';
-      tr.appendChild(a); tr.appendChild(c);
-      st.appendChild(tr);
-    });
+    renderSteps();
 
     renderCal();
+  }
+
+  // 10 步各有幾案＋每一案走到哪一步。
+  function renderSteps() {
+    var counts = STATUS_LIST.map(function (name) {
+      return allRows.filter(function (r) { return r.status === name; }).length;
+    });
+    var other = allRows.filter(function (r) { return STATUS_LIST.indexOf(r.status) === -1; }).length;
+    var stepTotal = counts.slice(0, STEPS.length).reduce(function (a, b) { return a + b; }, 0);
+    var max = Math.max.apply(null, counts.slice(0, STEPS.length).concat([1]));
+
+    var sum = $('war-steps-sum');
+    sum.textContent = '';
+    [['全部 ', allRows.length, ' 案'], ['，進行中 ', stepTotal, ' 案'], ['，完成 ', counts[STEPS.length], ' 案'],
+     ['，暫不需要 ', counts[STEPS.length + 1], ' 案']].concat(other ? [['，狀態要重選 ', other, ' 案']] : []).forEach(function (p) {
+      sum.appendChild(document.createTextNode(p[0]));
+      var b = document.createElement('b'); b.textContent = p[1];
+      sum.appendChild(b);
+      sum.appendChild(document.createTextNode(p[2]));
+    });
+    sum.appendChild(document.createTextNode('。'));
+
+    var tb = $('war-steps');
+    tb.textContent = '';
+    STATUS_LIST.forEach(function (name, i) {
+      var tr = document.createElement('tr');
+      tr.className = 'btn-row' + (i >= STEPS.length ? ' endrow' : '');
+      tr.tabIndex = 0;
+      tr.setAttribute('aria-label', name + '，' + counts[i] + ' 案，按一下看清單');
+      function cell(cls, text) {
+        var c = document.createElement('td');
+        c.className = cls;
+        if (text != null) c.textContent = text;
+        tr.appendChild(c);
+        return c;
+      }
+      cell('k', i < STEPS.length ? String(i + 1) : '');
+      cell('nm', name);
+      var bar = cell('bar', null);
+      var sp = document.createElement('span');
+      if (counts[i]) sp.style.width = Math.round(counts[i] / max * 100) + '%';
+      else sp.className = 'zero';
+      bar.appendChild(sp);
+      cell('n', counts[i] + ' 案');
+      tr.onclick = function () { jumpToStatus(name); };
+      tr.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); jumpToStatus(name); } };
+      tb.appendChild(tr);
+    });
+
+    var box = $('war-cases');
+    box.textContent = '';
+    var open = allRows.filter(function (r) { return stepOf(r.status) && r.status !== '完成'; })
+      .sort(function (a, b) { return stepOf(b.status) - stepOf(a.status) || (a.caseNo < b.caseNo ? -1 : 1); });
+    if (!open.length) {
+      var p = document.createElement('p');
+      p.className = 'hint';
+      p.textContent = allRows.length ? '目前沒有進行中的案件。' : '目前還沒有案件。';
+      box.appendChild(p);
+      return;
+    }
+    function item(r) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'caseprog';
+      var no = document.createElement('span'); no.className = 'no'; no.textContent = r.caseNo;
+      var nm = document.createElement('span'); nm.textContent = r.name || '';
+      var st = document.createElement('span'); st.className = 'st'; st.textContent = stepLabel(r.status);
+      b.appendChild(no); b.appendChild(nm); b.appendChild(st); b.appendChild(progBar(r.status));
+      b.onclick = function () { jumpTo(r); };
+      return b;
+    }
+    var LIMIT = 10;
+    open.slice(0, LIMIT).forEach(function (r) { box.appendChild(item(r)); });
+    if (open.length > LIMIT) {
+      var more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'ghost more';
+      more.textContent = '再顯示 ' + (open.length - LIMIT) + ' 案';
+      more.onclick = function () {
+        box.removeChild(more);
+        open.slice(LIMIT).forEach(function (r) { box.appendChild(item(r)); });
+      };
+      box.appendChild(more);
+    }
   }
 
   function renderCal() {
@@ -810,17 +970,34 @@
       });
       info.appendChild(dl);
     });
-    var sel = $('f-status');
-    sel.textContent = '';
-    STATUS_LIST.forEach(function (s) {
-      var o = document.createElement('option');
-      o.value = s; o.textContent = s;
-      if (s === r.status) o.selected = true;
-      sel.appendChild(o);
-    });
+    fillStatusSelect($('f-status'), r.status);
+    renderDetailProg(r.status);
     $('f-next').value = r.nextContact || '';
     $('f-notes').value = r.notes || '';
     $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // 案件詳情上方的進度條。「改成下一步」只換下拉選單，要按「儲存」才會寫進去。
+  function renderDetailProg(status) {
+    var box = $('detail-prog');
+    box.textContent = '';
+    box.appendChild(progBar(status));
+    var t = document.createElement('span');
+    t.textContent = stepLabel(status);
+    box.appendChild(t);
+    var i = STEPS.indexOf(status);
+    if (i !== -1) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ghost';
+      b.textContent = i < STEPS.length - 1 ? '改成下一步：' + STEPS[i + 1] : '改成完成';
+      b.onclick = function () {
+        $('f-status').value = i < STEPS.length - 1 ? STEPS[i + 1] : '完成';
+        $('save-err').textContent = '';
+        $('save-ok').textContent = '已換成「' + $('f-status').value + '」，按「儲存」才會寫進去。';
+      };
+      box.appendChild(b);
+    }
   }
 
   $('btn-save').onclick = function () {
@@ -832,8 +1009,10 @@
       status: $('f-status').value, nextContact: $('f-next').value, notes: $('f-notes').value
     }).then(function (json) {
       if (json && json.error === 'bad_response') { $('save-err').textContent = BAD_RESPONSE; return; }
+      if (json && json.error === 'bad_status') { $('save-err').textContent = STATUS_MISMATCH; return; }
       if (!json || json.ok !== true) { $('save-err').textContent = '儲存失敗，請再試一次。'; return; }
       $('save-ok').textContent = '已儲存，案號 ' + json.caseNo + '，狀態：' + json.status + '。';
+      renderDetailProg(json.status);
       loadList();
     }).catch(function () {
       $('save-err').textContent = '儲存失敗，請確認網路。';
