@@ -157,6 +157,6 @@
 
 1. 換上新版 Code.gs，管理部署作業 → 編輯 → 新版本（網址不變）。這一版會用到寄信和雲端硬碟，第一次會跳 Google 授權，要擁有者本人按允許。
 2. 在 Apps Script 編輯器上方選 `setupCaseTools`，按「執行」一次：新增「預約」「諮詢紀錄」「報價」3 個分頁、在「名單」AB 欄加「公共空間或室內」、開一個不公開的照片資料夾、把預約通知寄到擁有者的 Gmail。
-3. 再更新網站（admin.html、index.html、query.html、book.html）。順序不能反：網站先上的話，評估頁多出的題目會被舊版 Apps Script 退回。
+3. 再更新網站（admin.html、index.html、query.html、book.html）。順序不能反：網站先上的話，評估頁多問的那一題存不進去，預約頁也打不開。
 4. 預約時段在 Code.gs 的 `BOOKING_WEEKLY`，目前是暫定的。
 5. 要關掉：執行 `turnOffCaseTools`。只關一兩樣：index.html 的 `ASK_AREA`、`BOOK_LINK`，Code.gs 的 `PUBLIC_NAMES_ON` 改成 false。
