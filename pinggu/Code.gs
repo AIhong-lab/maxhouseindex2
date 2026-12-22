@@ -326,11 +326,17 @@ function checkFields_(d) {
 // 複選題：頓號分隔，每一段都要在清單裡，或是「其他」「其他：自填文字」。
 // 前端會把自填文字裡的頓號換成逗號，所以這裡直接用頓號切。
 function isAllowedMulti_(key, value) {
+  // 複選用「、」串起來，但選項本身也可能有「、」（例如「整理、出租和管理」），
+  // 所以先從最長的組合往短的比對選項；都對不上，才看是不是單一段的「其他：…」。
   var parts = String(value).split('、');
-  for (var i = 0; i < parts.length; i++) {
-    var p = parts[i].trim();
-    if (ALLOWED[key].indexOf(p) !== -1) continue;
-    if (isOtherValue_(key, p)) continue;
+  var i = 0;
+  while (i < parts.length) {
+    var matched = false;
+    for (var j = parts.length; j > i; j--) {
+      if (ALLOWED[key].indexOf(parts.slice(i, j).join('、').trim()) !== -1) { i = j; matched = true; break; }
+    }
+    if (matched) continue;
+    if (isOtherValue_(key, parts[i].trim())) { i++; continue; }
     return false;
   }
   return true;
