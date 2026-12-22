@@ -150,6 +150,7 @@
   .stepchips button small { font-size: 13px; color: #566058; white-space: nowrap; }
   .stepchips button.zero b { color: #a9b1aa; }
   .stepchips button.on { border-color: #1f6f5c; background: #e6f2ed; }
+  .stepchips-note { display: none; margin: 8px 0 0; }
   .board-due { margin-top: 20px; border: 1px solid #e2a9a4; background: #fdf3f2; border-radius: 10px; padding: 12px 16px; }
   .board-due h3 { margin: 0 0 8px; color: #b3261e; }
   .board-due .todo { background: #fff; }
@@ -185,7 +186,10 @@
     #panel-cases thead { display: none; }
     .nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .war-grid { grid-template-columns: 1fr; }
-    .stepchips { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .stepchips { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    /* 手機上 0 案的步驟先收起來，下面一行寫有幾步是 0 案 */
+    .stepchips button.zero:not(.on) { display: none; }
+    .stepchips-note { display: block; }
     .extra { grid-template-columns: 1fr; }
     #board-table thead { display: none; }
     #board-table, #board-table tbody, #board-table tr.row { display: block; }
@@ -238,6 +242,7 @@
       <p class="hint" id="board-info"></p>
       <p class="err" id="board-err"></p>
       <div class="stepchips" id="board-steps" role="group" aria-label="依步驟篩選"></div>
+      <p class="hint stepchips-note" id="board-zero"></p>
       <div class="board-due" id="board-due"></div>
       <h3 id="board-title">全部案件</h3>
       <div class="tablewrap">
@@ -532,7 +537,7 @@
     ['webhook-url', 's-token', 's-liff'].forEach(function (id) { $(id).value = ''; });
     ['settings-status', 'deploy-status', 'copy-ok'].forEach(function (id) { $(id).textContent = ''; });
     ['war-nums', 'war-todo', 'cal', 'cal-day', 'war-steps', 'war-steps-sum', 'war-cases', 'war-info', 'detail-prog',
-     'board-steps', 'board-due', 'board-list', 'board-info', 'x-bookings', 'x-consults', 'x-photos', 'x-photo-info', 'x-quote-at', 'x-ok', 'x-err'].forEach(function (id) { $(id).textContent = ''; });
+     'board-steps', 'board-zero', 'board-due', 'board-list', 'board-info', 'x-bookings', 'x-consults', 'x-photos', 'x-photo-info', 'x-quote-at', 'x-ok', 'x-err'].forEach(function (id) { $(id).textContent = ''; });
     ['x-text', 'x-amount', 'x-note'].forEach(function (id) { $(id).value = ''; });
     $('photo-view').removeAttribute('src');
     $('photo-view').classList.add('hidden');
@@ -1179,6 +1184,8 @@
       b.onclick = function () { boardFilter = name; renderBoard(); };
       chips.appendChild(b);
     });
+    var zeros = STATUS_LIST.filter(function (name) { return !allRows.some(function (r) { return r.status === name; }); });
+    $('board-zero').textContent = zeros.length ? '另外 ' + zeros.length + ' 個步驟目前 0 案，在電腦上看得到全部。' : '';
     // 該聯絡了：下次聯絡日是今天或更早、還沒完成的（暫不需要的也留著追），日期早的在前面。
     var due = allRows.filter(function (r) { return r.status !== '完成' && isYmd(r.nextContact) && r.nextContact <= today; })
       .sort(byNext);
