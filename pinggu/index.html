@@ -6,13 +6,13 @@
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="data:," />
     <title>老屋簡易評估｜包租翁 MAX HOUSE</title>
-    <meta name="description" content="家裡老屋空著？回答 14 題，馬上看到簡易評估，知道這間房子可以往哪個方向走。" />
+    <meta name="description" content="家裡老屋空著？回答 15 題，馬上看到簡易評估，知道這間房子可以往哪個方向走。" />
     <link rel="canonical" href="https://aihong-lab.github.io/maxhouseindex2/pinggu/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="包租翁 MAX HOUSE" />
     <meta property="og:locale" content="zh_TW" />
     <meta property="og:title" content="老屋簡易評估｜包租翁 MAX HOUSE" />
-    <meta property="og:description" content="家裡老屋空著？回答 14 題，馬上看到簡易評估，知道這間房子可以往哪個方向走。" />
+    <meta property="og:description" content="家裡老屋空著？回答 15 題，馬上看到簡易評估，知道這間房子可以往哪個方向走。" />
     <meta property="og:url" content="https://aihong-lab.github.io/maxhouseindex2/pinggu/" />
     <meta property="og:image" content="https://aihong-lab.github.io/maxhouseindex2/Image_7a1f19.jpg" />
     <meta property="og:image:width" content="1024" />
@@ -192,7 +192,7 @@
           <div class="step active" id="step-intro">
             <h2 class="q-title">歡迎填寫老屋簡易評估</h2>
             <p>先簡單告訴我們房子的狀況，填完會馬上看到一份<span class="nowrap">簡易評估。</span></p>
-            <p class="q-hint">共 14 題，大部分用點的就好，不確定的選<span class="nowrap">「不確定」。</span></p>
+            <p class="q-hint">共 <span id="q-total">15</span> 題，大部分用點的就好，不確定的選<span class="nowrap">「不確定」。</span></p>
             <div class="nav-row">
               <button type="button" class="btn btn-primary" id="btn-start">開始填寫</button>
             </div>
@@ -270,6 +270,11 @@
         LIFF_ID: SITE.LIFF_ID || '',
         LINE_AUTO_REPLY: SITE.LINE_AUTO_REPLY === true,
         CONSENT_VERSION: 'v2026-12-10',
+        /* 12/22 新增，兩個都可以改成 false 關掉：
+           ASK_AREA：多問一題「要整理的是公共空間還是室內」（第 2 題）。
+           BOOK_LINK：送出後多一個「預約諮詢」連結，連到 book.html（第 3 題的對外名稱）。 */
+        ASK_AREA: true,
+        BOOK_LINK: true,
         CONSENT_TEXT: '蒐集者：包租翁（MAX HOUSE）。\n蒐集目的：回覆您這次的老屋簡易評估、安排後續諮詢，以及與您聯繫確認相關事項。\n資料類別：您在本問卷填寫的稱呼、電話、LINE ID、房屋地址，以及您對房屋狀況與需求的回答。\n保存期間：自您送出問卷起保存 1 年，期間屆滿後刪除。\n儲存地區：您的資料會寫入 Google 試算表保存；Google 試算表服務的伺服器可能位於台灣或台灣以外地區。\n使用方式：您的資料僅供上述目的使用，不會提供給與上述目的無關的第三方。\n您的權利：您可以透過包租翁 LINE 官方帳號（LINE ID：@kev7865s）與我們聯絡，要求查詢或閱覽、提供複製本、補充或更正、停止蒐集、處理或利用，或刪除您的個人資料。\n不提供的影響：如果您不提供稱呼和聯絡方式，我們就無法與您聯繫安排後續諮詢。'
       };
 
@@ -279,6 +284,7 @@
         { k: 'address', type: 'text', t: '房子的完整地址', max: 100, ph: '例：樹林區中山路一段 3 號 2 樓', hint: '請寫到門牌號碼（幾號）。' },
         { k: 'age', type: 'single', t: '屋齡大約多久？', o: ['未滿 20 年', '20～29 年', '30～39 年', '40 年以上', '不確定'], max: 30 },
         { k: 'type', type: 'single', t: '是哪一種房子？', o: ['公寓（沒電梯）', '華廈或大樓（有電梯）', '透天'], other: '其他', otherRequired: true, max: 30 },
+        { k: 'area', type: 'single', t: '想整理的是公共空間還是室內？', o: ['公共空間（外牆、樓梯間、屋頂）', '室內', '兩個都有', '不確定'], max: 40 },
         { k: 'size', type: 'single', t: '大約幾坪？', o: ['20 坪以下', '21～30 坪', '31～40 坪', '41～50 坪', '51 坪以上', '不確定'], opt: true, max: 30 },
         { k: 'use', type: 'single', t: '房子現在怎麼使用？', o: ['自己或家人住', '整層出租中', '分租中', '空著沒用'], other: '其他', max: 60 },
         { k: 'want', type: 'multi', t: '房屋創收，您想走哪一條路？', o: ['老宅延壽：申請政府補助，修房子外面', '一房養三房：想咨詢自己房子，是否也能創造一房養三房', '交給包租翁：整理和出租都交給我們處理，先評估適不適合', '還沒想好，先聽包租翁建議'], max: 200 },
@@ -290,6 +296,9 @@
         { k: 'talk', type: 'multi', t: '想怎麼聊？', o: ['電話', 'LINE', '線上視訊', '見面聊'], max: 100 },
         { k: 'time', type: 'multi', t: '什麼時候比較方便？', o: ['平日上午', '平日下午', '平日晚上', '週末', '都可以'], max: 100 }
       ];
+
+      if (!CONFIG.ASK_AREA) QUESTIONS = QUESTIONS.filter(function (q) { return q.k !== 'area'; });
+      if (document.getElementById('q-total')) document.getElementById('q-total').textContent = QUESTIONS.length;
 
       /* ---------- 評估規則（取自 repo 的 eval.js，文字已照審查意見修改） ---------- */
       function has(v, word) { return String(v || '').indexOf(word) >= 0; }
@@ -642,7 +651,7 @@
         // 接收端退回時，把代碼換成看得懂的話；代碼留在最後，方便回報問題。
         function rejectText(code) {
           var c = code.replace(/[^A-Za-z0-9_]/g, '').slice(0, 30);
-          var names = { city: '縣市', address: '地址', age: '屋齡', type: '房屋類型', size: '坪數', use: '目前使用', want: '房屋創收',
+          var names = { city: '縣市', address: '地址', age: '屋齡', type: '房屋類型', size: '坪數', area: '公共空間還是室內', use: '目前使用', want: '房屋創收',
             relation: '和房子的關係', heard: '從哪裡知道', name: '稱呼', phone: '電話', lineId: 'LINE ID', talk: '想怎麼聊', time: '方便時段' };
           var m = c.match(/^(?:bad|missing|too_long|bad_type)_([A-Za-z]+)$/);
           var text;
@@ -695,6 +704,16 @@
             q.appendChild(qa);
             q.appendChild(document.createTextNode('。'));
             box.appendChild(q);
+            if (CONFIG.BOOK_LINK && intent === '想往下談') {
+              var bk = document.createElement('div');
+              bk.appendChild(document.createTextNode('想約時間來辦公室聊，可以直接'));
+              var ba = document.createElement('a');
+              ba.href = 'book.html?case=' + encodeURIComponent(caseNo);
+              ba.textContent = '預約諮詢';
+              bk.appendChild(ba);
+              bk.appendChild(document.createTextNode('。'));
+              box.appendChild(bk);
+            }
           }
           {
             var row = document.createElement('div');

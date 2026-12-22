@@ -68,6 +68,53 @@ function normalizeStatus_(s) {
   return Object.prototype.hasOwnProperty.call(STATUS_LEGACY, v) ? STATUS_LEGACY[v] : v;
 }
 
+// ===== 12/22 新功能：總表、預約諮詢、諮詢紀錄、現場照片、報價 =====
+// 這些功能預設是關的。部署新版之後，在 Apps Script 編輯器上方的函式選單選 setupCaseTools，按「執行」一次：
+//   會新增 3 個分頁（預約、諮詢紀錄、報價）、在「名單」AB 欄加上「公共空間或室內」標題、
+//   在雲端硬碟開一個不公開的資料夾放現場照片、把預約通知信箱設成這個 Apps Script 擁有者的 Gmail。
+//   第一次執行會跳 Google 授權（寄信、存雲端硬碟），要擁有者本人按。
+// 執行之前：預約頁回「還沒開放」，後台的預約、諮詢紀錄、照片、報價顯示「還沒啟用」，不會動到試算表。
+// 要整個關掉：執行 turnOffCaseTools，分頁和照片都會留著，只是不再寫入。
+var CASE_TOOLS_KEY = 'CASE_TOOLS_ON';
+var AREA_HEADER = '公共空間或室內';
+// 第 2 題：進件多問一題。index.html 的 ASK_AREA 改成 false 就不問，這裡收不到也沒關係。
+var AREA_OPTIONS = ['公共空間（外牆、樓梯間、屋頂）', '室內', '兩個都有', '不確定'];
+var BOOK_SHEET = '預約', CONSULT_SHEET = '諮詢紀錄', QUOTE_SHEET = '報價';
+var BOOK_HEADERS = ['送出時間', '案號', '時段', '時段代碼', '狀態'];
+var CONSULT_HEADERS = ['時間', '案號', '誰出錢', '內容'];
+var QUOTE_HEADERS = ['案號', '報價金額', '報價備註', '照片張數', '更新時間'];
+// 誰出錢：只給後台看，不會出現在對外的頁面。
+var PAYER_OPTIONS = ['自費自住', '自費出租', '包租翁出資', '還沒談到'];
+// 預約時段：暫定，等 Max 給辦公室可以約的時間再換。key 是星期幾（0 週日、1 週一…6 週六），值是開始時間。
+var BOOKING_TENTATIVE = true;
+var BOOKING_WEEKLY = { 1: ['14:00', '19:00'], 2: ['14:00', '19:00'], 3: ['14:00', '19:00'], 4: ['14:00', '19:00'], 5: ['14:00'], 6: ['10:00', '14:00'] };
+var BOOKING_DAYS_AHEAD = 14;     // 開放未來幾天
+var BOOKING_MIN_HOURS = 24;      // 至少提前幾小時
+var BOOKING_MAX_PER_CASE_DAY = 5; // 同一案一天最多約或改幾次
+var BOOKING_MAX_PER_MINUTE = 20;  // 全站每分鐘最多幾筆預約
+// 第 3 題：對外名稱。後台照 10 步，查詢頁和 LINE 看到的換成右邊的字。要關掉就改成 false。
+var PUBLIC_NAMES_ON = true;
+var PUBLIC_STATUS_NAME = { '諮詢': '預約諮詢', '實際評估中': '正式評估' };
+// 照片：只收 JPEG、PNG（看檔案內容判斷，不看檔名），每張最多 5 MB，每案最多 30 張，存在不公開的雲端資料夾。
+var PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+var PHOTO_MAX_PER_CASE = 30;
+var MAX_UPLOAD_CHARS = 7200000;  // 上傳照片那一個動作允許的最大請求大小（其他動作照舊 20000 字）
+var QUOTE_MAX = 100000000;
+
+function toolsOn_() {
+  return props_().getProperty(CASE_TOOLS_KEY) === '1';
+}
+
+// 名單的欄位：啟用新功能後多一欄「公共空間或室內」。
+function headers_() {
+  return toolsOn_() ? HEADERS.concat([AREA_HEADER]) : HEADERS;
+}
+
+function publicStatus_(s) {
+  if (!PUBLIC_NAMES_ON) return s;
+  return Object.prototype.hasOwnProperty.call(PUBLIC_STATUS_NAME, s) ? PUBLIC_STATUS_NAME[s] : s;
+}
+
 var LIMITS = {
   submissionId: 64, src: 50, intent: 10, consentVersion: 20,
   // city 和 type 要放得下「其他縣市：」「其他：」加 30 個字的補充說明。
@@ -130,7 +177,7 @@ function doGet(e) {
       var q = queryCase_(p.caseNo, p.phone);
       if (q.locked) return reply_({ ok: false, error: 'too_many' });
       if (!q.found) return reply_({ ok: false, error: 'not_found' });
-      return reply_({ ok: true, caseNo: q.found.caseNo, status: q.found.status });
+      return reply_({ ok: true, caseNo: q.found.caseNo, status: publicStatus_(q.found.status) });
     }
     return reply_({ ok: true, message: '老屋簡易評估接收端已啟用' });
   } catch (err) {
@@ -144,14 +191,18 @@ function doPost(e) {
   try {
     if (!e || !e.postData || !e.postData.contents) return reply_({ ok: false, error: 'no_data' });
     var body = e.postData.contents;
-    if (body.length > MAX_BODY_CHARS) return reply_({ ok: false, error: 'too_large' });
+    if (body.length > MAX_UPLOAD_CHARS) return reply_({ ok: false, error: 'too_large' });
     var d = JSON.parse(body);
     if (!d || typeof d !== 'object') return reply_({ ok: false, error: 'no_data' });
+    // 只有後台上傳照片可以送大一點的資料，其他照舊 20000 字。
+    if (body.length > MAX_BODY_CHARS && d.action !== 'admin_photo_upload') return reply_({ ok: false, error: 'too_large' });
     // LINE 來的事件有 events 陣列。
     if (Array.isArray(d.events)) return handleLineWebhook_(e, d);
     // 後台 API：action 開頭是 admin_ 或 settings_。
     if (typeof d.action === 'string' && /^(admin_|settings_)/.test(d.action)) return handleAdmin_(d);
     // 其他就是問卷送出。
+    // 預約諮詢頁（公開，要案號和電話都對）。
+    if (d.action === 'book_slots' || d.action === 'book') return handleBooking_(d);
     return handleQuestionnaire_(d);
   } catch (err) {
     // 內部錯誤只記在執行紀錄，不回給對方。
@@ -220,9 +271,10 @@ function handleQuestionnaire_(d) {
       evalSummary_(d),
       caseNo, lineUserId, status, '', '', now
     ];
+    if (toolsOn_()) row.push(clean_(d.area, 40));
     // 先把這一列設成純文字再寫入，電話開頭的 0 才不會被試算表吃掉，地址也不會被當成日期。
     var r = sheet.getLastRow() + 1;
-    var range = sheet.getRange(r, 1, 1, HEADERS.length);
+    var range = sheet.getRange(r, 1, 1, row.length);
     range.setNumberFormat('@');
     range.setValues([row.map(guard_)]);
   } finally {
@@ -320,6 +372,10 @@ function checkFields_(d) {
   if (String(d.name || '').length > LIMITS.name) return 'too_long_name';
   if (!isValidPhone_(d.phone)) return 'bad_phone';
   if (String(d.lineId || '').length > LIMITS.lineId) return 'too_long_lineId';
+  // 第 2 題「公共空間或室內」是選填，有填就要在清單裡。
+  if (d.area !== undefined && d.area !== null && d.area !== '') {
+    if (typeof d.area !== 'string' || AREA_OPTIONS.indexOf(d.area) === -1) return 'bad_area';
+  }
   return null;
 }
 
@@ -389,7 +445,7 @@ function getSheet_() {
   var sheet = ss.getSheetByName(SHEET_NAME);
   if (!sheet) sheet = ss.insertSheet(SHEET_NAME);
   if (sheet.getLastRow() === 0) {
-    sheet.getRange(1, 1, 1, HEADERS.length).setNumberFormat('@').setValues([HEADERS]);
+    sheet.getRange(1, 1, 1, headers_().length).setNumberFormat('@').setValues([headers_()]);
     sheet.setFrozenRows(1);
   }
   return sheet;
@@ -404,14 +460,15 @@ function readAllRows_() {
   var sheet = getSheet_();
   var last = sheet.getLastRow();
   if (last < 2) return { sheet: sheet, rows: [] };
-  var values = sheet.getRange(2, 1, last - 1, HEADERS.length).getDisplayValues();
+  var hs = headers_();
+  var values = sheet.getRange(2, 1, last - 1, hs.length).getDisplayValues();
   // 「下次聯絡」如果被人在試算表裡手動改成日期格式，轉回 yyyy-MM-dd 文字，比較才不會錯。
   var nextCol = colIndex_('下次聯絡');
   var nextRaw = sheet.getRange(2, nextCol, last - 1, 1).getValues();
   var rows = [];
   for (var i = 0; i < values.length; i++) {
     var obj = {};
-    for (var c = 0; c < HEADERS.length; c++) obj[HEADERS[c]] = String(values[i][c]);
+    for (var c = 0; c < hs.length; c++) obj[hs[c]] = String(values[i][c]);
     var nv = nextRaw[i][0];
     if (Object.prototype.toString.call(nv) === '[object Date]' && !isNaN(nv.getTime())) {
       obj['下次聯絡'] = Utilities.formatDate(nv, 'Asia/Taipei', 'yyyy-MM-dd');
@@ -544,7 +601,7 @@ function answerLineText_(text, userId) {
   text = toHalfDigits_(text).replace(/　/g, ' ').trim();
   if (/^(查詢|進度|查進度|查詢進度)$/.test(text)) {
     var mine = findByLineUserId_(userId);
-    if (mine) return '您的案號為 ' + mine.caseNo + '，目前狀態為：' + mine.status + '。';
+    if (mine) return '您的案號為 ' + mine.caseNo + '，目前狀態為：' + publicStatus_(mine.status) + '。';
     return '請輸入 6 位案號和填寫時留的電話，中間空一格。例如：100001 0912345678';
   }
   var m = text.match(/^(\d{6})[\s,，]+(0[0-9\-\s]{8,14})$/);
@@ -565,7 +622,7 @@ function caseMessage_(name, caseNo, phone, status) {
     '您的案號：' + caseNo,
     '您填寫的電話：' + normalizePhone_(phone)
   ];
-  if (status) lines.push('目前狀態：' + status);
+  if (status) lines.push('目前狀態：' + publicStatus_(status));
   lines.push('');
   lines.push('之後可以用案號和電話查詢進度：');
   lines.push(QUERY_URL);
@@ -625,6 +682,7 @@ function handleAdmin_(d) {
   if (d.action === 'admin_delete') return adminDelete_(d);
   if (d.action === 'settings_get') return settingsGet_();
   if (d.action === 'settings_set') return settingsSet_(d);
+  if (/^admin_(case_extra|consult_add|quote_set|photo_upload|photo_get|photo_delete)$/.test(d.action)) return adminCaseTools_(d);
   return reply_({ ok: false, error: 'bad_action' });
 }
 
@@ -662,6 +720,7 @@ function adminList_(d) {
     });
   }
   var total = rows.length;
+  var extra = listExtra_();
   var start = (page - 1) * pageSize;
   var pageRows = rows.slice(start, start + pageSize).map(function (r) {
     return {
@@ -672,10 +731,13 @@ function adminList_(d) {
       use: r['目前使用'], want: r['想了解'], relation: r['與房子的關係'],
       heard: r['從哪裡知道'], talk: r['想怎麼聊'], time: r['方便時段'],
       evalSummary: r['評估摘要'], hasLineUser: !!r['LINE userId'],
+      area: r[AREA_HEADER] || '', booking: extra.booking[r.caseNo] || '',
+      quoteAmount: extra.quote[r.caseNo] ? extra.quote[r.caseNo].amount : '',
+      photoCount: extra.quote[r.caseNo] ? extra.quote[r.caseNo].photos : 0,
       overdue: isDue(r) && r['下次聯絡'] < today
     };
   });
-  return reply_({ ok: true, total: total, page: page, pageSize: pageSize, dueCount: dueCount, today: today, rows: pageRows });
+  return reply_({ ok: true, total: total, page: page, pageSize: pageSize, dueCount: dueCount, today: today, rows: pageRows, toolsOn: toolsOn_() });
 }
 
 // 依案號改狀態、下次聯絡、備註。狀態一定要在清單裡。
@@ -856,4 +918,383 @@ function testWrite() {
     talk: 'LINE', time: '平日晚上'
   };
   Logger.log(doPost({ postData: { contents: JSON.stringify(payload) } }).getContent());
+}
+
+// ===================================================================
+// 12/22 新功能：預約諮詢、諮詢紀錄、現場照片、報價
+// ===================================================================
+
+// 第一次啟用：執行一次就好，重複執行不會重複建立。
+function setupCaseTools() {
+  ensureSheet_(BOOK_SHEET, BOOK_HEADERS);
+  ensureSheet_(CONSULT_SHEET, CONSULT_HEADERS);
+  ensureSheet_(QUOTE_SHEET, QUOTE_HEADERS);
+  var main = getSheet_();
+  var areaCol = HEADERS.length + 1;
+  if (main.getMaxColumns() < areaCol) main.insertColumnsAfter(main.getMaxColumns(), areaCol - main.getMaxColumns());
+  var head = main.getRange(1, areaCol);
+  if (String(head.getValue()) === '') head.setNumberFormat('@').setValue(AREA_HEADER);
+  var p = props_();
+  if (!p.getProperty('PHOTO_FOLDER_ID')) {
+    // 新資料夾預設只有擁有者看得到，這裡不改任何分享設定。
+    var folder = DriveApp.createFolder('包租翁老屋案件照片（不公開）');
+    p.setProperty('PHOTO_FOLDER_ID', folder.getId());
+  }
+  if (!p.getProperty('NOTIFY_EMAIL')) {
+    var me = Session.getEffectiveUser().getEmail();
+    if (me) p.setProperty('NOTIFY_EMAIL', me);
+  }
+  p.setProperty(CASE_TOOLS_KEY, '1');
+  Logger.log('新功能已啟用：預約、諮詢紀錄、照片、報價。預約通知會寄到指令碼屬性 NOTIFY_EMAIL。');
+}
+
+// 關掉新功能：分頁、照片、資料都留著，只是不再寫入，預約頁回「還沒開放」。
+function turnOffCaseTools() {
+  props_().deleteProperty(CASE_TOOLS_KEY);
+  Logger.log('新功能已關閉。要再開就執行 setupCaseTools。');
+}
+
+function ensureSheet_(name, headers) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(name);
+  if (!sheet) sheet = ss.insertSheet(name);
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, headers.length).setNumberFormat('@').setValues([headers]);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+// 讀整個分頁，回傳物件陣列（_row 是試算表列號）。分頁不存在回空陣列，不會自己建立。
+function readSheet_(name, headers) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+  if (!sheet) return { sheet: null, rows: [] };
+  var last = sheet.getLastRow();
+  if (last < 2) return { sheet: sheet, rows: [] };
+  var values = sheet.getRange(2, 1, last - 1, headers.length).getDisplayValues();
+  var rows = [];
+  for (var i = 0; i < values.length; i++) {
+    var o = { _row: i + 2 };
+    for (var c = 0; c < headers.length; c++) o[headers[c]] = String(values[i][c]);
+    rows.push(o);
+  }
+  return { sheet: sheet, rows: rows };
+}
+
+function appendRow_(sheet, values) {
+  var r = sheet.getLastRow() + 1;
+  var range = sheet.getRange(r, 1, 1, values.length);
+  range.setNumberFormat('@');
+  range.setValues([values.map(guard_)]);
+}
+
+// ----- 時段 -----
+var WEEK_ZH = ['日', '一', '二', '三', '四', '五', '六'];
+
+// 時段代碼是「yyyy-MM-dd HH:mm」（台北時間）。
+function slotLabel_(id) {
+  var m = String(id).match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/);
+  if (!m) return String(id);
+  var w = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDay();
+  return Number(m[2]) + '/' + Number(m[3]) + '（' + WEEK_ZH[w] + '）' + m[4] + ':' + m[5];
+}
+
+function slotMs_(id) {
+  var m = String(id).match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/);
+  if (!m) return null;
+  return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 8, +m[5]);
+}
+
+function pad2_(n) { return (n < 10 ? '0' : '') + n; }
+
+// 所有開放的時段（還沒扣掉被約走的）。
+function allSlots_(nowMs) {
+  var out = [];
+  var earliest = nowMs + BOOKING_MIN_HOURS * 3600000;
+  for (var day = 0; day <= BOOKING_DAYS_AHEAD; day++) {
+    var t = new Date(nowMs + 8 * 3600000 + day * 86400000); // 台北時間的那一天
+    var times = BOOKING_WEEKLY[t.getUTCDay()] || [];
+    for (var i = 0; i < times.length; i++) {
+      var id = t.getUTCFullYear() + '-' + pad2_(t.getUTCMonth() + 1) + '-' + pad2_(t.getUTCDate()) + ' ' + times[i];
+      var ms = slotMs_(id);
+      if (ms !== null && ms >= earliest) out.push(id);
+    }
+  }
+  return out;
+}
+
+function activeBookings_() {
+  return readSheet_(BOOK_SHEET, BOOK_HEADERS).rows.filter(function (b) { return b['狀態'] === '已預約'; });
+}
+
+function freeSlots_(nowMs, bookings) {
+  var taken = {};
+  bookings.forEach(function (b) { taken[b['時段代碼']] = true; });
+  return allSlots_(nowMs).filter(function (id) { return !taken[id]; });
+}
+
+// ----- 預約諮詢（公開）-----
+// 案號和電話都要對，查錯次數跟查詢頁共用同一套限制。回給屋主的只有時段，不會看到別人的資料。
+function handleBooking_(d) {
+  if (!toolsOn_()) return reply_({ ok: false, error: 'not_open' });
+  var q = queryCase_(d.caseNo, d.phone);
+  if (q.locked) return reply_({ ok: false, error: 'too_many' });
+  if (!q.found) return reply_({ ok: false, error: 'not_found' });
+  var c = q.found;
+  var now = new Date().getTime();
+  if (d.action === 'book_slots') {
+    var bookings = activeBookings_();
+    var mine = bookings.filter(function (b) { return b['案號'] === c.caseNo && slotMs_(b['時段代碼']) > now; })[0];
+    return reply_({
+      ok: true, caseNo: c.caseNo, tentative: BOOKING_TENTATIVE,
+      current: mine ? slotLabel_(mine['時段代碼']) : '',
+      slots: freeSlots_(now, bookings).map(function (id) { return { id: id, label: slotLabel_(id) }; })
+    });
+  }
+  var slot = String(d.slot || '');
+  if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(slot)) return reply_({ ok: false, error: 'bad_slot' });
+  if (bump_('BK_C_' + c.caseNo, 86400) > BOOKING_MAX_PER_CASE_DAY) return reply_({ ok: false, error: 'too_many' });
+  if (bump_(minuteKey_('BK_A_'), 120) > BOOKING_MAX_PER_MINUTE) return reply_({ ok: false, error: 'busy' });
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(20000);
+  } catch (err) {
+    return reply_({ ok: false, error: 'busy' });
+  }
+  var rebooked = false;
+  try {
+    var data = readSheet_(BOOK_SHEET, BOOK_HEADERS);
+    if (!data.sheet) return reply_({ ok: false, error: 'not_open' });
+    var active = data.rows.filter(function (b) { return b['狀態'] === '已預約'; });
+    if (freeSlots_(now, active).indexOf(slot) === -1) return reply_({ ok: false, error: 'slot_taken' });
+    // 同一案只留一個有效預約：之前約的改成「已改期」。
+    active.forEach(function (b) {
+      if (b['案號'] === c.caseNo) {
+        data.sheet.getRange(b._row, BOOK_HEADERS.indexOf('狀態') + 1).setValue('已改期');
+        rebooked = true;
+      }
+    });
+    appendRow_(data.sheet, [taipeiNow_(), c.caseNo, slotLabel_(slot), slot, '已預約']);
+  } finally {
+    SpreadsheetApp.flush();
+    lock.releaseLock();
+  }
+  notifyBooking_(c, slotLabel_(slot), rebooked);
+  return reply_({ ok: true, caseNo: c.caseNo, slot: slotLabel_(slot), tentative: BOOKING_TENTATIVE });
+}
+
+// 預約通知：寄到指令碼屬性 NOTIFY_EMAIL（setupCaseTools 會設成擁有者的 Gmail）。信裡不放電話和地址。
+function notifyBooking_(c, label, rebooked) {
+  var to = props_().getProperty('NOTIFY_EMAIL') || '';
+  if (!to) return;
+  var name = String(c['稱呼'] || '').replace(/^'/, '').replace(/[\r\n]/g, ' ').slice(0, 60);
+  var body = [
+    (rebooked ? '屋主改了預約時間。' : '有新的預約諮詢。'),
+    '',
+    '案號：' + c.caseNo,
+    '稱呼：' + name,
+    '時段：' + label + (BOOKING_TENTATIVE ? '（時段是暫定的，請跟屋主確認）' : ''),
+    '',
+    '電話和其他資料請到後台看：https://aihong-lab.github.io/maxhouseindex2/pinggu/admin.html'
+  ].join('\n');
+  try {
+    MailApp.sendEmail({ to: to, subject: '老屋預約諮詢：案號 ' + c.caseNo + '，' + label, body: body });
+  } catch (err) {
+    console.error('booking mail failed: ' + err);
+  }
+}
+
+// ----- 後台：總表要用的附加資料 -----
+function listExtra_() {
+  var out = { booking: {}, quote: {} };
+  if (!toolsOn_()) return out;
+  var now = new Date().getTime();
+  activeBookings_().forEach(function (b) {
+    var ms = slotMs_(b['時段代碼']);
+    if (ms !== null && ms > now - 86400000) out.booking[b['案號']] = b['時段'];
+  });
+  readSheet_(QUOTE_SHEET, QUOTE_HEADERS).rows.forEach(function (r) {
+    out.quote[r['案號']] = { amount: r['報價金額'], photos: Number(r['照片張數']) || 0 };
+  });
+  return out;
+}
+
+function caseExists_(caseNo) {
+  var rows = readAllRows_().rows;
+  for (var i = 0; i < rows.length; i++) if (rows[i].caseNo === caseNo) return true;
+  return false;
+}
+
+// ----- 後台：預約、諮詢紀錄、報價、照片 -----
+function adminCaseTools_(d) {
+  if (!toolsOn_()) return reply_({ ok: false, error: 'not_set_up' });
+  var caseNo = String(d.caseNo || '').trim();
+  if (!/^\d{6}$/.test(caseNo)) return reply_({ ok: false, error: 'bad_case_no' });
+  if (!caseExists_(caseNo)) return reply_({ ok: false, error: 'not_found' });
+  if (d.action === 'admin_case_extra') return caseExtra_(caseNo);
+  if (d.action === 'admin_photo_get') return photoGet_(caseNo, d.id);
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(20000);
+  } catch (err) {
+    return reply_({ ok: false, error: 'busy' });
+  }
+  try {
+    if (d.action === 'admin_consult_add') return consultAdd_(caseNo, d);
+    if (d.action === 'admin_quote_set') return quoteSet_(caseNo, d);
+    if (d.action === 'admin_photo_upload') return photoUpload_(caseNo, d);
+    if (d.action === 'admin_photo_delete') return photoDelete_(caseNo, d.id);
+    return reply_({ ok: false, error: 'bad_action' });
+  } finally {
+    SpreadsheetApp.flush();
+    lock.releaseLock();
+  }
+}
+
+function caseExtra_(caseNo) {
+  var bookings = readSheet_(BOOK_SHEET, BOOK_HEADERS).rows
+    .filter(function (b) { return b['案號'] === caseNo; })
+    .map(function (b) { return { slot: b['時段'], status: b['狀態'], at: b['送出時間'] }; }).reverse();
+  var consults = readSheet_(CONSULT_SHEET, CONSULT_HEADERS).rows
+    .filter(function (r) { return r['案號'] === caseNo; })
+    .map(function (r) { return { at: r['時間'], payer: r['誰出錢'], text: String(r['內容']).replace(/^'/, '') }; }).reverse();
+  var q = readSheet_(QUOTE_SHEET, QUOTE_HEADERS).rows.filter(function (r) { return r['案號'] === caseNo; })[0];
+  return reply_({
+    ok: true, caseNo: caseNo, payerOptions: PAYER_OPTIONS, bookings: bookings, consults: consults,
+    quote: q ? { amount: q['報價金額'], note: String(q['報價備註']).replace(/^'/, ''), updatedAt: q['更新時間'] } : null,
+    photos: listPhotos_(caseNo)
+  });
+}
+
+function consultAdd_(caseNo, d) {
+  var payer = String(d.payer || '');
+  if (PAYER_OPTIONS.indexOf(payer) === -1) return reply_({ ok: false, error: 'bad_payer' });
+  var text = clean_(d.text, 1000);
+  if (!text) return reply_({ ok: false, error: 'missing_text' });
+  appendRow_(ensureSheet_(CONSULT_SHEET, CONSULT_HEADERS), [taipeiNow_(), caseNo, payer, text]);
+  return caseExtra_(caseNo);
+}
+
+// 報價：一案一列，改報價就覆蓋那一列。金額只收整數元。
+function quoteSet_(caseNo, d) {
+  var raw = String(d.amount === undefined || d.amount === null ? '' : d.amount).replace(/[,\s]/g, '');
+  if (raw !== '' && !/^\d{1,9}$/.test(raw)) return reply_({ ok: false, error: 'bad_amount' });
+  var amount = raw === '' ? '' : Number(raw);
+  if (amount !== '' && (amount < 0 || amount > QUOTE_MAX)) return reply_({ ok: false, error: 'bad_amount' });
+  var note = clean_(d.note, 500);
+  setQuoteRow_(caseNo, { amount: amount === '' ? '' : String(amount), note: note });
+  return caseExtra_(caseNo);
+}
+
+function setQuoteRow_(caseNo, patch) {
+  var data = readSheet_(QUOTE_SHEET, QUOTE_HEADERS);
+  var sheet = data.sheet || ensureSheet_(QUOTE_SHEET, QUOTE_HEADERS);
+  var row = data.rows.filter(function (r) { return r['案號'] === caseNo; })[0];
+  var cur = row ? [row['案號'], row['報價金額'], row['報價備註'], row['照片張數'], row['更新時間']] : [caseNo, '', '', '0', ''];
+  if (patch.amount !== undefined) cur[1] = patch.amount;
+  if (patch.note !== undefined) cur[2] = patch.note;
+  if (patch.photos !== undefined) cur[3] = String(patch.photos);
+  cur[4] = taipeiNow_();
+  if (row) {
+    var range = sheet.getRange(row._row, 1, 1, QUOTE_HEADERS.length);
+    range.setNumberFormat('@');
+    range.setValues([cur.map(guard_)]);
+  } else {
+    appendRow_(sheet, cur);
+  }
+}
+
+// ----- 照片 -----
+function photoRoot_() {
+  var id = props_().getProperty('PHOTO_FOLDER_ID') || '';
+  if (!id) throw new Error('photo folder not set');
+  return DriveApp.getFolderById(id);
+}
+
+function caseFolder_(caseNo, create) {
+  var root = photoRoot_();
+  var it = root.getFoldersByName(caseNo);
+  if (it.hasNext()) return it.next();
+  return create ? root.createFolder(caseNo) : null;
+}
+
+function listPhotos_(caseNo) {
+  var folder = caseFolder_(caseNo, false);
+  if (!folder) return [];
+  var out = [];
+  var it = folder.getFiles();
+  while (it.hasNext()) {
+    var f = it.next();
+    if (f.isTrashed()) continue;
+    out.push({ id: f.getId(), name: f.getName(), at: Utilities.formatDate(f.getDateCreated(), 'Asia/Taipei', 'yyyy/MM/dd HH:mm') });
+  }
+  out.sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+  return out;
+}
+
+// 看檔案前幾個位元組判斷是不是 JPEG 或 PNG，不信任前端說的檔名和類型。
+function imageType_(bytes) {
+  if (bytes.length > 3 && (bytes[0] & 255) === 0xFF && (bytes[1] & 255) === 0xD8 && (bytes[2] & 255) === 0xFF) return 'jpg';
+  var png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+  if (bytes.length > 8) {
+    for (var i = 0; i < 8; i++) if ((bytes[i] & 255) !== png[i]) return '';
+    return 'png';
+  }
+  return '';
+}
+
+function photoUpload_(caseNo, d) {
+  var b64 = String(d.data || '');
+  if (!b64 || b64.length > MAX_UPLOAD_CHARS || !/^[A-Za-z0-9+\/=]+$/.test(b64)) return reply_({ ok: false, error: 'bad_file' });
+  var bytes;
+  try {
+    bytes = Utilities.base64Decode(b64);
+  } catch (err) {
+    return reply_({ ok: false, error: 'bad_file' });
+  }
+  if (bytes.length > PHOTO_MAX_BYTES) return reply_({ ok: false, error: 'too_large' });
+  var type = imageType_(bytes);
+  if (!type) return reply_({ ok: false, error: 'bad_file_type' });
+  var folder = caseFolder_(caseNo, true);
+  var count = listPhotos_(caseNo).length;
+  if (count >= PHOTO_MAX_PER_CASE) return reply_({ ok: false, error: 'too_many_photos' });
+  // 檔名由這裡產生，不用前端送來的檔名。
+  var name = caseNo + '_' + Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyyMMdd-HHmmss') + '_' + Utilities.getUuid().slice(0, 6) + '.' + type;
+  folder.createFile(Utilities.newBlob(bytes, type === 'png' ? 'image/png' : 'image/jpeg', name));
+  setQuoteRow_(caseNo, { photos: count + 1 });
+  return caseExtra_(caseNo);
+}
+
+// 照片一定要在這一案的資料夾裡才給看、才給刪，不能用來讀雲端硬碟其他檔案。
+function caseFile_(caseNo, id) {
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_\-]{10,100}$/.test(id)) return null;
+  var folder = caseFolder_(caseNo, false);
+  if (!folder) return null;
+  var file;
+  try {
+    file = DriveApp.getFileById(id);
+  } catch (err) {
+    return null;
+  }
+  var parents = file.getParents();
+  while (parents.hasNext()) {
+    if (parents.next().getId() === folder.getId()) return file.isTrashed() ? null : file;
+  }
+  return null;
+}
+
+function photoGet_(caseNo, id) {
+  var file = caseFile_(caseNo, id);
+  if (!file) return reply_({ ok: false, error: 'not_found' });
+  var blob = file.getBlob();
+  return reply_({ ok: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) });
+}
+
+// 刪照片是丟到雲端硬碟的垃圾桶，30 天內還救得回來。
+function photoDelete_(caseNo, id) {
+  var file = caseFile_(caseNo, id);
+  if (!file) return reply_({ ok: false, error: 'not_found' });
+  file.setTrashed(true);
+  setQuoteRow_(caseNo, { photos: listPhotos_(caseNo).length });
+  return caseExtra_(caseNo);
 }

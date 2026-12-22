@@ -55,7 +55,7 @@
     <div class="result" id="result" style="display:none">
       <p>案號：<strong id="r-case"></strong></p>
       <p>目前狀態：<strong id="r-status"></strong></p>
-      <p class="hint">如需協助，請透過 LINE 聯絡我們。</p>
+      <p class="hint">想約時間來辦公室聊，可以<a href="book.html" id="book-link">預約諮詢</a>；其他問題請透過 LINE 聯絡我們。</p>
     </div>
     <a class="line" id="line-link" href="https://line.me/R/ti/p/@kev7865s" target="_blank" rel="noopener">加入包租翁 LINE</a>
   </div>
@@ -111,6 +111,7 @@
           return;
         }
         $('r-case').textContent = json.caseNo;
+        $('book-link').href = 'book.html?case=' + encodeURIComponent(json.caseNo);
         $('r-status').textContent = json.status;
         $('result').style.display = 'block';
       })

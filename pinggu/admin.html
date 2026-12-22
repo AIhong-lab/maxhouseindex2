@@ -143,6 +143,33 @@
   .detail-prog .prog { width: 200px; height: 10px; }
   .detail-prog button { margin: 0; min-height: 44px; padding: 8px 16px; font-size: 15px; }
 
+  /* 總表：上方一排 10 步案數，下面一列一案 */
+  .stepchips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+  .stepchips button { margin: 0; min-height: 56px; padding: 4px 8px; background: #f5f7f5; color: inherit; font-weight: 400; border: 2px solid transparent; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.3; }
+  .stepchips button b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .stepchips button small { font-size: 13px; color: #566058; white-space: nowrap; }
+  .stepchips button.zero b { color: #a9b1aa; }
+  .stepchips button.on { border-color: #1f6f5c; background: #e6f2ed; }
+  .board-due { margin-top: 20px; border: 1px solid #e2a9a4; background: #fdf3f2; border-radius: 10px; padding: 12px 16px; }
+  .board-due h3 { margin: 0 0 8px; color: #b3261e; }
+  .board-due .todo { background: #fff; }
+  .board-due.none { border-color: #dfe5df; background: #f5f7f5; }
+  .board-due.none h3 { color: #566058; margin: 0; }
+  #board-table td.prog-cell { white-space: nowrap; }
+  #board-table td.prog-cell .prog { display: inline-grid; vertical-align: middle; margin-right: 8px; width: 120px; }
+  .tag { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: 13px; background: #dcefe7; color: #14503f; white-space: nowrap; }
+  /* 單案頁：預約、諮詢紀錄、照片、報價 */
+  .extra { margin-top: 24px; border-top: 2px solid #d5dcd6; padding-top: 16px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; align-items: start; }
+  .extra section { background: #f5f7f5; border-radius: 10px; padding: 4px 16px 16px; }
+  .extra ul { list-style: none; margin: 0; padding: 0; }
+  .extra li { padding: 8px 0; border-top: 1px solid #e0e6e0; font-size: 15px; overflow-wrap: anywhere; }
+  .extra li:first-child { border-top: 0; }
+  .extra li small { display: block; color: #566058; font-size: 13px; }
+  .photo-row { display: flex; gap: 8px; align-items: center; }
+  .photo-row span { flex: 1; font-size: 14px; overflow-wrap: anywhere; }
+  .photo-row button { margin: 0; min-height: 44px; padding: 4px 12px; font-size: 14px; }
+  .photo-row button.del { color: #b3261e; }
+  #photo-view { display: block; max-width: 100%; margin-top: 12px; border-radius: 8px; }
   .err { color: #b3261e; margin: 12px 0 0; }
   .ok { color: #1f6f5c; margin: 12px 0 0; }
   .hint { color: #566058; font-size: 14px; }
@@ -158,6 +185,13 @@
     #panel-cases thead { display: none; }
     .nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .war-grid { grid-template-columns: 1fr; }
+    .stepchips { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .extra { grid-template-columns: 1fr; }
+    #board-table thead { display: none; }
+    #board-table, #board-table tbody, #board-table tr.row { display: block; }
+    #board-table td { display: inline-block; border: 0; padding: 0 12px 0 0; font-size: 14px; }
+    #board-table td.no { font-size: 16px; }
+    #board-table td.prog-cell { display: block; margin: 4px 0; }
     .caseprog { grid-template-columns: auto minmax(0, 1fr); }
     .funnel td.bar { width: 30%; }
     #panel-cases table, #panel-cases tbody, #panel-cases tr.row, #panel-cases td { display: block; }
@@ -189,13 +223,32 @@
 
   <div id="main" class="hidden">
     <div class="tabs">
-      <button type="button" class="on" id="tab-war">戰情</button>
+      <button type="button" class="on" id="tab-board">總表</button>
+      <button type="button" id="tab-war">戰情</button>
       <button type="button" id="tab-cases">案件追蹤</button>
       <button type="button" id="tab-line">LINE 設定</button>
       <button type="button" id="tab-deploy">部署資訊</button>
     </div>
 
-    <div class="card" id="panel-war">
+    <div class="card" id="panel-board">
+      <div class="war-top">
+        <h2>總表</h2>
+        <button type="button" class="ghost" id="btn-board-reload">重新整理</button>
+      </div>
+      <p class="hint" id="board-info"></p>
+      <p class="err" id="board-err"></p>
+      <div class="stepchips" id="board-steps" role="group" aria-label="依步驟篩選"></div>
+      <div class="board-due" id="board-due"></div>
+      <h3 id="board-title">全部案件</h3>
+      <div class="tablewrap">
+        <table id="board-table">
+          <thead><tr><th>案號</th><th>稱呼</th><th>走到哪一步</th><th>下次聯絡</th><th>預約</th><th>報價</th><th>最後更新</th></tr></thead>
+          <tbody id="board-list"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card hidden" id="panel-war">
       <div class="war-top">
         <h2 id="war-date">戰情</h2>
         <button type="button" class="ghost" id="btn-war-reload">重新整理</button>
@@ -281,6 +334,37 @@
             <p class="err" id="save-err"></p>
           </div>
         </div>
+        <div class="extra" id="detail-extra">
+          <section>
+            <h3>預約和諮詢紀錄</h3>
+            <ul id="x-bookings"></ul>
+            <label for="x-payer">誰出錢（只有後台看得到）</label>
+            <select id="x-payer"></select>
+            <label for="x-text">諮詢紀錄</label>
+            <textarea id="x-text" maxlength="1000" placeholder="例如：屋主想先整理 2 樓出租，下週約看現場"></textarea>
+            <button type="button" id="x-consult-save">新增紀錄</button>
+            <ul id="x-consults"></ul>
+          </section>
+          <section>
+            <h3>現場照片</h3>
+            <label for="x-photo">拍照或選照片（可以一次選多張）</label>
+            <input id="x-photo" type="file" accept="image/jpeg,image/png,image/*" capture="environment" multiple>
+            <p class="hint" id="x-photo-info"></p>
+            <ul id="x-photos"></ul>
+            <img id="photo-view" alt="" class="hidden">
+          </section>
+          <section>
+            <h3>報價</h3>
+            <label for="x-amount">報價金額（元）</label>
+            <input id="x-amount" type="text" inputmode="numeric" placeholder="例如：850000" autocomplete="off">
+            <label for="x-note">報價備註</label>
+            <textarea id="x-note" maxlength="500" placeholder="例如：含浴室、廚房，不含家具"></textarea>
+            <button type="button" id="x-quote-save">儲存報價</button>
+            <p class="hint" id="x-quote-at"></p>
+          </section>
+          <p class="ok" id="x-ok"></p>
+          <p class="err" id="x-err"></p>
+        </div>
       </div>
     </div>
 
@@ -330,6 +414,8 @@
   var calMonth = '';
   var calPick = '';
   var warLoading = false;
+  var boardFilter = '';
+  var extraCase = '';
 
   STATUS_LIST.forEach(function (s) {
     var o = document.createElement('option');
@@ -394,7 +480,7 @@
   var LOCKED = '後台暫時鎖住：短時間內輸錯金鑰太多次。請 15 分鐘後再試，急用的話在 Apps Script 執行 unlockAdmin 解鎖。';
   var STATUS_MISMATCH = '狀態沒有存進去：後台和 Apps Script 的狀態清單對不上，請確認 Apps Script 已經更新成 10 步的版本。';
   function showTab(name) {
-    ['war', 'cases', 'line', 'deploy'].forEach(function (n) {
+    ['board', 'war', 'cases', 'line', 'deploy'].forEach(function (n) {
       $('panel-' + n).classList.toggle('hidden', n !== name);
       $('tab-' + n).classList.toggle('on', n === name);
     });
@@ -417,7 +503,7 @@
       $('btn-logout').classList.remove('hidden');
       $('admin-token').value = '';
       loadSettings();
-      showTab('war');
+      showTab('board');
       loadWar();
       loadList();
     }).catch(function () {
@@ -445,9 +531,16 @@
     // 登出後連 LINE 設定和 Webhook 網址（裡面有驗證用的金鑰）也清掉。
     ['webhook-url', 's-token', 's-liff'].forEach(function (id) { $(id).value = ''; });
     ['settings-status', 'deploy-status', 'copy-ok'].forEach(function (id) { $(id).textContent = ''; });
-    ['war-nums', 'war-todo', 'cal', 'cal-day', 'war-steps', 'war-steps-sum', 'war-cases', 'war-info', 'detail-prog'].forEach(function (id) { $(id).textContent = ''; });
+    ['war-nums', 'war-todo', 'cal', 'cal-day', 'war-steps', 'war-steps-sum', 'war-cases', 'war-info', 'detail-prog',
+     'board-steps', 'board-due', 'board-list', 'board-info', 'x-bookings', 'x-consults', 'x-photos', 'x-photo-info', 'x-quote-at', 'x-ok', 'x-err'].forEach(function (id) { $(id).textContent = ''; });
+    ['x-text', 'x-amount', 'x-note'].forEach(function (id) { $(id).value = ''; });
+    $('photo-view').removeAttribute('src');
+    $('photo-view').classList.add('hidden');
+    boardFilter = '';
   };
 
+  $('tab-board').onclick = function () { showTab('board'); loadWar(); };
+  $('btn-board-reload').onclick = function () { loadWar(); };
   $('tab-war').onclick = function () { showTab('war'); loadWar(); };
   $('tab-cases').onclick = function () { showTab('cases'); };
   $('tab-line').onclick = function () { showTab('line'); loadSettings(); };
@@ -639,6 +732,8 @@
     warLoading = true;
     $('war-err').textContent = '';
     $('war-info').textContent = '讀取中…';
+    $('board-err').textContent = '';
+    $('board-info').textContent = '讀取中…';
     var got = [];
     function next(p) {
       return api({ action: 'admin_list', adminToken: token, page: p, pageSize: 50 }).then(function (json) {
@@ -652,13 +747,17 @@
     next(1).then(function () {
       warLoading = false;
       allRows = got;
+      $('board-info').textContent = '';
       if (!calMonth) calMonth = warToday.slice(0, 7);
       $('war-info').textContent = '';
       renderWar();
+      renderBoard();
     }).catch(function () {
       warLoading = false;
+      $('board-info').textContent = '';
       $('war-info').textContent = '';
       $('war-err').textContent = '讀不到案件，請確認網路和登入狀態。';
+      $('board-err').textContent = '讀不到案件，請確認網路和登入狀態。';
     });
   }
 
@@ -948,7 +1047,7 @@
     [['聯絡人', [['稱呼', r.name], ['電話', r.phone], ['LINE ID', r.lineId], ['想怎麼聊', r.talk], ['方便時段', r.time],
        ['LINE 身分', r.hasLineUser ? '已連結（對方在 LINE 傳「查詢」可直接查進度）' : '']]],
      ['房子', [['地址', [r.city, r.address].filter(Boolean).join(' ')], ['屋齡', r.age], ['類型', r.type], ['坪數', r.size],
-       ['目前使用', r.use], ['關係', r.relation]]],
+       ['目前使用', r.use], ['公共或室內', r.area], ['關係', r.relation]]],
      ['需求', [['房屋創收', r.want], ['意願', r.intent], ['評估摘要', r.evalSummary]]],
      ['紀錄', [['來源', r.src], ['從哪裡知道', r.heard], ['送出時間', r.submittedAt], ['更新時間', r.updatedAt]]]
     ].forEach(function (g) {
@@ -979,6 +1078,7 @@
     renderDetailProg(r.status);
     $('f-next').value = r.nextContact || '';
     $('f-notes').value = r.notes || '';
+    loadExtra(r.caseNo);
     $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
@@ -1060,6 +1160,233 @@
   if (SITE.APPS_SCRIPT_URL) {
     $('api-url').classList.add('hidden');
     $('api-url-label').classList.add('hidden');
+  }
+  // ===== 總表：一列一案，上方一排 10 步的案數，該聯絡的排最上面 =====
+  function renderBoard() {
+    var today = warToday;
+    var chips = $('board-steps');
+    chips.textContent = '';
+    [''].concat(STATUS_LIST).forEach(function (name) {
+      var n = name ? allRows.filter(function (r) { return r.status === name; }).length : allRows.length;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = (boardFilter === name ? 'on' : '') + (n ? '' : ' zero');
+      b.setAttribute('aria-pressed', boardFilter === name ? 'true' : 'false');
+      var big = document.createElement('b'); big.textContent = n;
+      var small = document.createElement('small');
+      small.textContent = !name ? '全部' : (STEPS.indexOf(name) !== -1 ? (STEPS.indexOf(name) + 1) + ' ' + name : name);
+      b.appendChild(big); b.appendChild(small);
+      b.onclick = function () { boardFilter = name; renderBoard(); };
+      chips.appendChild(b);
+    });
+    // 該聯絡了：下次聯絡日是今天或更早、還沒完成的（暫不需要的也留著追），日期早的在前面。
+    var due = allRows.filter(function (r) { return r.status !== '完成' && isYmd(r.nextContact) && r.nextContact <= today; })
+      .sort(byNext);
+    var box = $('board-due');
+    box.textContent = '';
+    var h = document.createElement('h3');
+    h.textContent = due.length ? '該聯絡了（' + due.length + ' 案）' : '今天沒有該聯絡的案子';
+    box.appendChild(h);
+    box.classList.toggle('none', !due.length);
+    due.forEach(function (r) {
+      box.appendChild(todoItem(r, r.nextContact === today ? '今天' : '原訂 ' + shortDate(r.nextContact)));
+    });
+    // 一列一案：進行中的照步驟由後往前，再來完成、暫不需要、狀態要重選的。
+    var rows = allRows.filter(function (r) { return !boardFilter || r.status === boardFilter; }).slice().sort(function (a, b) {
+      function rank(r) { return r.status === '完成' ? 20 : (r.status === '暫不需要' ? 30 : (stepOf(r.status) ? 10 - stepOf(r.status) : 40)); }
+      return rank(a) - rank(b) || (a.caseNo < b.caseNo ? 1 : -1);
+    });
+    $('board-title').textContent = (boardFilter ? (STEPS.indexOf(boardFilter) !== -1 ? '第 ' + (STEPS.indexOf(boardFilter) + 1) + ' 步　' + boardFilter : boardFilter) : '全部案件') + '（' + rows.length + ' 案）';
+    var list = $('board-list');
+    list.textContent = '';
+    rows.forEach(function (r) {
+      var tr = document.createElement('tr');
+      tr.className = 'row';
+      tr.tabIndex = 0;
+      function td(cls, text) {
+        var c = document.createElement('td');
+        if (cls) c.className = cls;
+        if (text !== undefined) c.textContent = text;
+        tr.appendChild(c);
+        return c;
+      }
+      td('no', r.caseNo);
+      td('', r.name || '');
+      var pc = td('prog-cell');
+      pc.appendChild(progBar(r.status));
+      pc.appendChild(document.createTextNode(stepLabel(r.status)));
+      var nc = td('nowrap', isYmd(r.nextContact) ? shortDate(r.nextContact) : '');
+      if (isYmd(r.nextContact) && r.nextContact <= today && r.status !== '完成') nc.classList.add('due');
+      var bc = td('nowrap');
+      if (r.booking) { var t1 = document.createElement('span'); t1.className = 'tag'; t1.textContent = '預約 ' + r.booking; bc.appendChild(t1); }
+      var qc = td('nowrap');
+      if (r.quoteAmount !== '' && r.quoteAmount !== undefined && r.quoteAmount !== null) {
+        var t2 = document.createElement('span'); t2.className = 'tag'; t2.textContent = '已報價 ' + Number(r.quoteAmount).toLocaleString('zh-TW') + ' 元'; qc.appendChild(t2);
+      }
+      if (r.photoCount) qc.appendChild(document.createTextNode(' 照片 ' + r.photoCount + ' 張'));
+      td('nowrap muted', String(r.updatedAt || '').slice(5));
+      tr.onclick = function () { jumpTo(r); };
+      tr.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); jumpTo(r); } };
+      list.appendChild(tr);
+    });
+    if (!rows.length) {
+      var tr0 = document.createElement('tr');
+      var c0 = document.createElement('td');
+      c0.colSpan = 7; c0.className = 'muted';
+      c0.textContent = allRows.length ? '這一步目前沒有案子。' : '目前還沒有案件。';
+      tr0.appendChild(c0); list.appendChild(tr0);
+    }
+  }
+
+  // ===== 單案頁：預約、諮詢紀錄、照片、報價（要 Apps Script 更新並執行 setupCaseTools 才能用）=====
+  var NOT_READY = '這一區還沒啟用：要先更新 Apps Script，並在編輯器執行一次 setupCaseTools。';
+  function xErr(json) {
+    var e = json && json.error;
+    if (e === 'not_set_up' || e === 'bad_action') return NOT_READY;
+    if (e === 'admin_locked') return LOCKED;
+    if (e === 'bad_amount') return '報價金額只能填數字（整數元）。';
+    if (e === 'bad_payer') return '請選「誰出錢」。';
+    if (e === 'missing_text') return '請先寫諮詢紀錄的內容。';
+    if (e === 'bad_file_type') return '只收 JPEG 或 PNG 照片。';
+    if (e === 'too_large') return '照片太大，請換一張。';
+    if (e === 'too_many_photos') return '這一案的照片已經滿 30 張。';
+    if (e === 'bad_response') return BAD_RESPONSE;
+    return '沒有存進去，請再試一次。';
+  }
+  function setExtraEnabled(on) {
+    ['x-payer', 'x-text', 'x-consult-save', 'x-photo', 'x-amount', 'x-note', 'x-quote-save'].forEach(function (id) { $(id).disabled = !on; });
+  }
+  function li(text, sub) {
+    var e = document.createElement('li');
+    e.textContent = text;
+    if (sub) { var sm = document.createElement('small'); sm.textContent = sub; e.appendChild(sm); }
+    return e;
+  }
+  function renderExtra(x) {
+    var payer = $('x-payer');
+    if (!payer.options.length) {
+      (x.payerOptions || []).forEach(function (p) { var o = document.createElement('option'); o.value = p; o.textContent = p; payer.appendChild(o); });
+    }
+    var bk = $('x-bookings'); bk.textContent = '';
+    if (!x.bookings.length) bk.appendChild(li('還沒有預約。'));
+    x.bookings.forEach(function (b) { bk.appendChild(li(b.slot + '　' + b.status, '送出 ' + b.at)); });
+    var cs = $('x-consults'); cs.textContent = '';
+    x.consults.forEach(function (c) { cs.appendChild(li(c.text, c.at + '　' + c.payer)); });
+    var ph = $('x-photos'); ph.textContent = '';
+    $('x-photo-info').textContent = x.photos.length ? '共 ' + x.photos.length + ' 張，存在不公開的雲端資料夾。' : '還沒有照片。';
+    x.photos.forEach(function (p) {
+      var row = document.createElement('li');
+      row.className = 'photo-row';
+      var nm = document.createElement('span'); nm.textContent = p.at; row.appendChild(nm);
+      var see = document.createElement('button'); see.type = 'button'; see.className = 'ghost'; see.textContent = '看照片';
+      see.onclick = function () { viewPhoto(p.id); };
+      var del = document.createElement('button'); del.type = 'button'; del.className = 'ghost del'; del.textContent = '刪除';
+      del.setAttribute('aria-label', '刪除 ' + p.at + ' 的照片');
+      del.onclick = function () { deletePhoto(p.id, p.at); };
+      row.appendChild(see); row.appendChild(del);
+      ph.appendChild(row);
+    });
+    $('x-amount').value = x.quote && x.quote.amount !== '' ? x.quote.amount : '';
+    $('x-note').value = x.quote ? x.quote.note : '';
+    $('x-quote-at').textContent = x.quote && x.quote.updatedAt ? '上次更新 ' + x.quote.updatedAt : '';
+  }
+  function xCall(data, okText) {
+    $('x-ok').textContent = ''; $('x-err').textContent = '';
+    var caseNo = extraCase;
+    data.adminToken = token; data.caseNo = caseNo;
+    return api(data).then(function (json) {
+      if (caseNo !== extraCase) return null;
+      if (!json || json.ok !== true) {
+        $('x-err').textContent = xErr(json);
+        if (json && (json.error === 'not_set_up' || json.error === 'bad_action')) setExtraEnabled(false);
+        return null;
+      }
+      setExtraEnabled(true);
+      if (json.bookings) renderExtra(json);
+      if (okText) $('x-ok').textContent = okText;
+      return json;
+    }).catch(function () { $('x-err').textContent = '連線失敗，請確認網路。'; return null; });
+  }
+  function loadExtra(caseNo) {
+    extraCase = caseNo;
+    ['x-bookings', 'x-consults', 'x-photos', 'x-photo-info', 'x-quote-at', 'x-ok', 'x-err'].forEach(function (id) { $(id).textContent = ''; });
+    ['x-text', 'x-amount', 'x-note'].forEach(function (id) { $(id).value = ''; });
+    $('photo-view').classList.add('hidden');
+    $('photo-view').removeAttribute('src');
+    xCall({ action: 'admin_case_extra' }, '');
+  }
+  $('x-consult-save').onclick = function () {
+    if (!$('x-text').value.trim()) { $('x-err').textContent = '請先寫諮詢紀錄的內容。'; return; }
+    xCall({ action: 'admin_consult_add', payer: $('x-payer').value, text: $('x-text').value.trim() }, '紀錄已新增。').then(function (j) {
+      if (j) $('x-text').value = '';
+    });
+  };
+  $('x-quote-save').onclick = function () {
+    var amt = $('x-amount').value.replace(/[,，\s]/g, '').replace(/[０-９]/g, function (ch) { return String.fromCharCode(ch.charCodeAt(0) - 65248); });
+    if (amt && !/^\d{1,9}$/.test(amt)) { $('x-err').textContent = '報價金額只能填數字（整數元）。'; return; }
+    xCall({ action: 'admin_quote_set', amount: amt, note: $('x-note').value.trim() }, '報價已儲存。').then(function (j) {
+      if (j) loadWar();
+    });
+  };
+  // 照片先在手機上縮到長邊 1600 像素、轉成 JPEG 再上傳，檔案小、也順便拿掉相片裡的拍攝位置資料。
+  function shrink(file) {
+    return new Promise(function (resolve, reject) {
+      if (!/^image\//.test(file.type || '')) { reject(new Error('type')); return; }
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var max = 1600, w = img.naturalWidth, h = img.naturalHeight;
+        var k = Math.min(1, max / Math.max(w, h));
+        var c = document.createElement('canvas');
+        c.width = Math.round(w * k); c.height = Math.round(h * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL('image/jpeg', 0.82).split(',')[1]);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('decode')); };
+      img.src = url;
+    });
+  }
+  $('x-photo').onchange = function () {
+    var files = Array.prototype.slice.call(this.files || []);
+    var input = this;
+    if (!files.length) return;
+    var done = 0, failed = 0;
+    input.disabled = true;
+    function nextFile() {
+      if (!files.length) {
+        input.disabled = false;
+        input.value = '';
+        if (!failed) $('x-ok').textContent = '上傳好了，共 ' + done + ' 張。';
+        else if (!$('x-err').textContent) $('x-err').textContent = '有 ' + failed + ' 張沒有傳上去（只收照片）。';
+        loadWar();
+        return;
+      }
+      var f = files.shift();
+      $('x-photo-info').textContent = '上傳中，還剩 ' + (files.length + 1) + ' 張…';
+      shrink(f).then(function (b64) {
+        return xCall({ action: 'admin_photo_upload', data: b64 }, '');
+      }).then(function (j) { if (j) done++; else failed++; nextFile(); })
+        .catch(function () { failed++; nextFile(); });
+    }
+    nextFile();
+  };
+  function viewPhoto(id) {
+    $('x-err').textContent = '';
+    var caseNo = extraCase;
+    api({ action: 'admin_photo_get', adminToken: token, caseNo: caseNo, id: id }).then(function (json) {
+      if (caseNo !== extraCase) return;
+      if (!json || json.ok !== true || !/^image\/(jpeg|png)$/.test(json.mime || '')) { $('x-err').textContent = '打不開這張照片。'; return; }
+      var img = $('photo-view');
+      img.src = 'data:' + json.mime + ';base64,' + json.data;
+      img.alt = '案號 ' + caseNo + ' 的現場照片';
+      img.classList.remove('hidden');
+    }).catch(function () { $('x-err').textContent = '連線失敗，請確認網路。'; });
+  }
+  function deletePhoto(id, at) {
+    if (!window.confirm('確定要刪除 ' + at + ' 這張照片嗎？\n\n照片會丟到雲端硬碟的垃圾桶，30 天內還可以從垃圾桶救回來。')) return;
+    $('photo-view').classList.add('hidden');
+    xCall({ action: 'admin_photo_delete', id: id }, '照片已刪除。').then(function (j) { if (j) loadWar(); });
   }
 })();
 </script>

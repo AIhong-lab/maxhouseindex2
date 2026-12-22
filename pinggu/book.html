@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<!-- 老屋簡易評估｜預約諮詢頁 book.html（12/22 新增，靜態頁面）
+     用途：屋主拿到案號後，輸入案號和電話，選一個時段來辦公室聊。
+     案號和電話兩個都要對才看得到時段，查錯次數跟查詢頁共用同一套限制。
+     頁面只顯示可以約的時段和自己的預約，看不到別人的資料。
+     要先在 Apps Script 執行 setupCaseTools，這一頁才會開放；之前會顯示「還沒開放」。
+     時段在 Code.gs 的 BOOKING_WEEKLY 設定，目前是暫定的，等 Max 給辦公室時間再換。 -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>預約諮詢｜包租翁老屋簡易評估</title>
+<meta name="description" content="輸入案號和電話，選一個時間來包租翁辦公室聊您的房子。">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="包租翁 MAX HOUSE">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:title" content="預約諮詢｜包租翁老屋簡易評估">
+<meta property="og:description" content="輸入案號和電話，選一個時間來包租翁辦公室聊您的房子。">
+<meta property="og:url" content="https://aihong-lab.github.io/maxhouseindex2/pinggu/book.html">
+<meta property="og:image" content="https://aihong-lab.github.io/maxhouseindex2/Image_7a1f19.jpg">
+<meta property="og:image:width" content="1024">
+<meta property="og:image:height" content="602">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.55 system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; background: #eef1ee; color: #1b1f1c; display: flex; justify-content: center; overflow-x: clip; }
+  .app { width: 100%; max-width: 480px; min-height: 100vh; background: #fff; display: flex; flex-direction: column; }
+  .head { background: #1f6f5c; color: #fff; padding: 16px 20px; font-weight: 700; font-size: 18px; }
+  .body { flex: 1; padding: 24px 20px 12px; }
+  .q { font-size: 23px; font-weight: 700; line-height: 1.3; margin: 4px 0 16px; text-wrap: balance; }
+  label { display: block; font-size: 15px; color: #566058; margin: 12px 0 4px; }
+  input[type=text], input[type=tel] { width: 100%; min-height: 52px; padding: 12px 16px; font: inherit; border: 2px solid #cbd3cc; border-radius: 12px; }
+  button { width: 100%; min-height: 52px; margin-top: 16px; font: inherit; font-weight: 700; border: 0; border-radius: 12px; cursor: pointer; background: #1f6f5c; color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  input:focus-visible, button:focus-visible, a:focus-visible, .slot input:focus-visible + span { outline: 3px solid #1f6f5c; outline-offset: 2px; }
+  .hint { color: #566058; font-size: 15px; }
+  .err { color: #b3261e; margin: 16px 0 0; }
+  .day { margin: 20px 0 8px; font-size: 15px; font-weight: 700; color: #1f6f5c; }
+  .slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .slot { position: relative; }
+  .slot input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .slot span { display: flex; align-items: center; justify-content: center; min-height: 52px; border: 2px solid #cbd3cc; border-radius: 12px; font-variant-numeric: tabular-nums; cursor: pointer; }
+  .slot input:checked + span { border-color: #1f6f5c; background: #e6f2ed; font-weight: 700; }
+  .result { background: #f4f6f4; border-radius: 12px; padding: 16px; margin-top: 20px; }
+  .result p { margin: 8px 0; }
+  .line { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; margin: 20px 0 0; padding: 12px 16px; font: inherit; font-weight: 700; text-decoration: none; background: #fff; color: #1f6f5c; border: 2px solid #1f6f5c; border-radius: 12px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="head">包租翁｜預約諮詢</div>
+  <div class="body">
+    <div class="q">約個時間，來辦公室聊您的房子</div>
+    <div id="step1">
+      <p class="hint">請輸入簡易評估拿到的 6 位案號，和填寫時留的電話，兩個都要填。</p>
+      <label for="case-no">案號（6 位數字）</label>
+      <input id="case-no" type="text" inputmode="numeric" maxlength="6" placeholder="例如：100001" autocomplete="off">
+      <label for="phone">電話號碼</label>
+      <input id="phone" type="tel" inputmode="tel" placeholder="例如：0912345678" autocomplete="off">
+      <button id="btn-slots" type="button">看可以約的時間</button>
+    </div>
+    <div id="step2" class="hidden">
+      <p class="hint" id="current"></p>
+      <p class="hint" id="tentative"></p>
+      <div id="slot-list" role="radiogroup" aria-label="可以約的時間"></div>
+      <button id="btn-book" type="button" disabled>確認預約</button>
+    </div>
+    <p class="err" id="err"></p>
+    <div class="result hidden" id="result">
+      <p>案號：<strong id="r-case"></strong></p>
+      <p>預約時間：<strong id="r-slot"></strong></p>
+      <p class="hint" id="r-note"></p>
+    </div>
+    <a class="line" id="line-link" href="https://line.me/R/ti/p/@kev7865s" target="_blank" rel="noopener">加入包租翁 LINE</a>
+  </div>
+</div>
+
+<script src="config.js?v=4"></script>
+<script>
+(function () {
+  'use strict';
+  var SITE = window.PINGGU || {};
+  var CONFIG = {
+    APPS_SCRIPT_URL: SITE.APPS_SCRIPT_URL || '',
+    LINE_URL: SITE.LINE_URL || 'https://line.me/R/ti/p/@kev7865s'
+  };
+  var caseNo = '', phone = '', tentative = false;
+
+  function $(id) { return document.getElementById(id); }
+  function half(v) { return v.replace(/[０-９]/g, function (ch) { return String.fromCharCode(ch.charCodeAt(0) - 65248); }); }
+  $('line-link').href = CONFIG.LINE_URL;
+  // 從評估頁連過來會帶案號（只帶案號，不帶電話）。
+  var pre = new URLSearchParams(location.search).get('case');
+  if (pre && /^\d{6}$/.test(pre)) $('case-no').value = pre;
+
+  function post(data) {
+    return fetch(CONFIG.APPS_SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(data)
+    }).then(function (res) { return res.json(); });
+  }
+
+  function errText(code) {
+    if (code === 'not_open') return '線上預約還沒開放，請先透過 LINE 跟我們約時間。';
+    if (code === 'too_many') return '試太多次了，請稍後再試，或透過 LINE 聯絡我們。';
+    if (code === 'not_found') return '查不到，請確認案號和電話後再試。';
+    if (code === 'slot_taken') return '這個時間剛被約走了，請換一個時間。';
+    if (code === 'busy') return '系統忙碌，請稍後再試一次。';
+    return '系統忙碌，請稍後再試，或透過 LINE 聯絡我們。';
+  }
+
+  function renderSlots(slots) {
+    var box = $('slot-list');
+    box.textContent = '';
+    var lastDay = '';
+    var grid = null;
+    slots.forEach(function (s, i) {
+      var day = s.label.replace(/\d{2}:\d{2}$/, '');
+      if (day !== lastDay) {
+        var h = document.createElement('div');
+        h.className = 'day';
+        h.textContent = day;
+        box.appendChild(h);
+        grid = document.createElement('div');
+        grid.className = 'slots';
+        box.appendChild(grid);
+        lastDay = day;
+      }
+      var lab = document.createElement('label');
+      lab.className = 'slot';
+      var r = document.createElement('input');
+      r.type = 'radio'; r.name = 'slot'; r.value = s.id; r.id = 'slot-' + i;
+      r.onchange = function () { $('btn-book').disabled = false; };
+      var sp = document.createElement('span');
+      sp.textContent = s.label.slice(day.length);
+      lab.appendChild(r); lab.appendChild(sp);
+      grid.appendChild(lab);
+    });
+    if (!slots.length) {
+      var p = document.createElement('p');
+      p.className = 'hint';
+      p.textContent = '這兩週的時間都約滿了，請透過 LINE 跟我們約。';
+      box.appendChild(p);
+    }
+  }
+
+  $('btn-slots').onclick = function () {
+    $('err').textContent = '';
+    caseNo = half($('case-no').value.trim());
+    var digits = half($('phone').value.trim()).replace(/\D/g, '');
+    if (!CONFIG.APPS_SCRIPT_URL) { $('err').textContent = '系統還沒設定完成，請稍後再試。'; return; }
+    if (!caseNo || !digits) { $('err').textContent = '請輸入案號和電話號碼，兩個都要填。'; return; }
+    if (!/^\d{6}$/.test(caseNo)) { $('err').textContent = '案號是 6 位數字，請確認後再試。'; return; }
+    if (!/^0\d{8,9}$/.test(digits) || (digits.indexOf('09') === 0 && digits.length !== 10)) { $('err').textContent = '電話格式不對，請確認後再試。'; return; }
+    phone = digits;
+    $('btn-slots').disabled = true;
+    $('btn-slots').textContent = '查詢中…';
+    post({ action: 'book_slots', caseNo: caseNo, phone: phone }).then(function (json) {
+      $('btn-slots').disabled = false;
+      $('btn-slots').textContent = '看可以約的時間';
+      if (!json || json.ok !== true) { $('err').textContent = errText(json && json.error); return; }
+      tentative = !!json.tentative;
+      $('current').textContent = json.current ? '您已經約了 ' + json.current + '。要改時間的話，選一個新的時間就好。' : '請選一個方便的時間。';
+      $('tentative').textContent = tentative ? '我們收到後會再跟您確認一次時間。' : '';
+      renderSlots(json.slots || []);
+      $('step1').classList.add('hidden');
+      $('step2').classList.remove('hidden');
+    }).catch(function () {
+      $('btn-slots').disabled = false;
+      $('btn-slots').textContent = '看可以約的時間';
+      $('err').textContent = '連線失敗，請稍後再試。';
+    });
+  };
+
+  $('btn-book').onclick = function () {
+    var picked = document.querySelector('input[name=slot]:checked');
+    if (!picked) return;
+    $('err').textContent = '';
+    $('btn-book').disabled = true;
+    $('btn-book').textContent = '預約中…';
+    post({ action: 'book', caseNo: caseNo, phone: phone, slot: picked.value }).then(function (json) {
+      $('btn-book').textContent = '確認預約';
+      if (!json || json.ok !== true) {
+        $('btn-book').disabled = false;
+        $('err').textContent = errText(json && json.error);
+        if (json && json.error === 'slot_taken') { picked.checked = false; picked.disabled = true; $('btn-book').disabled = true; }
+        return;
+      }
+      $('r-case').textContent = json.caseNo;
+      $('r-slot').textContent = json.slot;
+      $('r-note').textContent = json.tentative ? '我們收到了，會再透過電話或 LINE 跟您確認時間。' : '我們收到了，當天見。';
+      $('step2').classList.add('hidden');
+      $('result').classList.remove('hidden');
+    }).catch(function () {
+      $('btn-book').disabled = false;
+      $('btn-book').textContent = '確認預約';
+      $('err').textContent = '連線失敗，請稍後再試。';
+    });
+  };
+})();
+</script>
+</body>
+</html>
