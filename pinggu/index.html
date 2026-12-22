@@ -20,7 +20,7 @@
     <meta property="og:image:alt" content="整理好的出租套房客廳" />
     <meta name="twitter:card" content="summary_large_image" />
     <style>
-      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.75rem; }
       body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
 
       :root{
@@ -49,8 +49,9 @@
       body{
         margin:0; background:var(--bg); color:var(--ink);
         font-family:"Noto Sans TC", system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif;
-        line-height:1.65; -webkit-font-smoothing:antialiased;
+        line-height:1.65; -webkit-font-smoothing:antialiased; overflow-x:clip;
       }
+      h1, h2{text-wrap:balance}
       .wrap{max-width:660px; margin:0 auto; padding:20px 16px 48px}
       .wrap-wide{max-width:900px}
 
@@ -60,12 +61,12 @@
         box-shadow:var(--shadow); overflow:hidden;
       }
       .card-head{
-        background:var(--brand); color:var(--brand-ink); padding:22px 24px 18px;
+        background:var(--brand); color:var(--brand-ink); padding:24px 24px 20px;
       }
       @media (prefers-color-scheme: dark){ .card-head{ background:#1e5c40; color:#eaf5ee } }
       .card-head .brandline{font-size:.85rem; letter-spacing:.14em; font-weight:700; opacity:.85}
       .card-head h1{
-        font-family:"Noto Serif TC", "Songti TC", "PMingLiU", serif; font-weight:900; font-size:1.65rem; line-height:1.3; margin:6px 0 2px;
+        font-family:"Noto Serif TC", "Songti TC", "PMingLiU", serif; font-weight:900; font-size:1.65rem; line-height:1.3; margin:8px 0 2px;
       }
       .card-body{padding:24px}
       .card-body p, .q-title, .q-hint{text-wrap:pretty}
@@ -73,20 +74,20 @@
 
       .progress{height:8px; background:var(--surface2); border-radius:99px; overflow:hidden; margin-bottom:8px}
       .progress > div{height:100%; background:var(--brand); border-radius:99px; transition:width .35s ease}
-      .progress-label{font-size:.85rem; color:var(--ink2); margin-bottom:18px}
+      .progress-label{font-size:.85rem; color:var(--ink2); margin-bottom:20px}
 
       h2.q-title{
-        font-family:"Noto Serif TC", "Songti TC", "PMingLiU", serif; font-size:1.3rem; font-weight:700; line-height:1.45; margin:0 0 6px;
+        font-family:"Noto Serif TC", "Songti TC", "PMingLiU", serif; font-size:1.3rem; font-weight:700; line-height:1.45; margin:0 0 8px;
       }
-      .q-hint{color:var(--ink2); font-size:1rem; margin:0 0 14px}
-      .q-optional{display:inline-block; font-size:.78rem; font-weight:700; color:var(--brand);
-        background:var(--brand-soft); border-radius:99px; padding:2px 10px; margin-left:8px; vertical-align:middle}
+      .q-hint{color:var(--ink2); font-size:1rem; margin:0 0 16px}
+      .q-optional{display:inline-block; font-size:.85rem; font-weight:700; color:var(--brand);
+        background:var(--brand-soft); border-radius:99px; padding:2px 12px; margin-left:8px; vertical-align:middle}
 
-      .options{display:flex; flex-direction:column; gap:10px; margin-top:14px}
+      .options{display:flex; flex-direction:column; gap:12px; margin-top:16px}
       .opt{
         display:flex; align-items:center; gap:12px; width:100%; text-align:left;
         background:var(--surface); color:var(--ink);
-        border:1.5px solid var(--line); border-radius:12px; padding:13px 16px;
+        border:1.5px solid var(--line); border-radius:12px; padding:12px 16px;
         font-size:1.02rem; font-family:inherit; cursor:pointer; min-height:52px;
         transition:border-color .15s ease, background .15s ease;
       }
@@ -104,34 +105,34 @@
       .text-input{
         width:100%; font-size:1.05rem; font-family:inherit; color:var(--ink);
         background:var(--surface); border:1.5px solid var(--line); border-radius:12px;
-        padding:13px 16px; margin-top:14px;
+        padding:12px 16px; margin-top:16px;
       }
-      .text-input:focus, .opt:focus-visible, button:focus-visible, a:focus-visible{outline:3px solid var(--accent); outline-offset:2px}
-      .other-input{margin-top:10px}
+      .text-input:focus, .opt:focus-visible, button:focus-visible, a:focus-visible{outline:3px solid var(--brand); outline-offset:2px}
+      .other-input{margin-top:12px}
 
-      .nav-row{display:flex; gap:10px; margin-top:26px}
+      .nav-row{display:flex; gap:12px; margin-top:28px}
       .btn{
         appearance:none; border:none; cursor:pointer; font-family:inherit; font-weight:700;
-        border-radius:12px; padding:13px 22px; font-size:1.02rem; min-height:52px;
+        border-radius:12px; padding:12px 24px; font-size:1.02rem; min-height:52px;
         display:inline-flex; align-items:center; justify-content:center; gap:8px; text-decoration:none;
       }
       .btn-primary{background:var(--brand); color:var(--brand-ink); flex:1}
-      @media (prefers-color-scheme: dark){ .btn-primary{ color:#0e1a13 } }
+      @media (prefers-color-scheme: dark){ .btn-primary, .btn-accent{ color:#0e1a13 } }
       .btn-ghost{background:var(--surface2); color:var(--ink); border:1px solid var(--line)}
-      .btn-accent{background:var(--accent); color:#fff; flex:1}
+      .btn-accent{background:var(--brand); color:var(--brand-ink); flex:1}
       .btn-line{background:#06c755; color:#fff; flex:1}
       .btn[disabled]{opacity:.55; cursor:not-allowed}
       .error-msg{
-        display:none; margin-top:14px; background:var(--danger-soft); color:var(--danger);
-        border-radius:10px; padding:10px 14px; font-size:.95rem; font-weight:500;
+        display:none; margin-top:16px; background:var(--danger-soft); color:var(--danger);
+        border-radius:10px; padding:12px 16px; font-size:.95rem; font-weight:500;
       }
       .error-msg.show{display:block}
 
       /* ---------- 同意 ---------- */
       .consent-box{
-        background:var(--surface2); border-radius:12px; padding:16px 18px; font-size:.95rem; margin-top:14px;
+        background:var(--surface2); border-radius:12px; padding:16px 20px; font-size:.95rem; margin-top:16px;
       }
-      .consent-box p{margin:0 0 10px}
+      .consent-box p{margin:0 0 12px}
       .consent-box p:last-child{margin-bottom:0}
       .consent-check{
         display:flex; gap:12px; align-items:flex-start; margin-top:16px; cursor:pointer;
@@ -141,16 +142,16 @@
       .consent-check span{font-weight:700}
 
       /* ---------- 評估結果 ---------- */
-      .eval-list{display:flex; flex-direction:column; gap:12px; margin:18px 0 6px}
+      .eval-list{display:flex; flex-direction:column; gap:12px; margin:20px 0 8px}
       .eval-item{
-        background:var(--surface2); border-radius:12px; padding:14px 16px; font-size:1rem;
+        background:var(--surface2); border-radius:12px; padding:16px 16px; font-size:1rem;
       }
       .eval-item strong{color:var(--brand); display:block; margin-bottom:2px}
-      .ask-box{margin-top:26px; border-top:1px dashed var(--line); padding-top:22px}
-      .status-box{border-radius:12px; padding:16px 18px; margin-top:18px; font-size:1rem}
+      .ask-box{margin-top:28px; border-top:1px dashed var(--line); padding-top:24px}
+      .status-box{border-radius:12px; padding:16px 20px; margin-top:20px; font-size:1rem}
       .status-sending{background:var(--surface2); color:var(--ink2)}
       .status-ok{background:var(--brand-soft); color:var(--ink)}
-      .case-no-line{margin-top:6px; font-size:1.12rem}
+      .case-no-line{margin-top:8px; font-size:1.12rem}
       .case-no-line strong{color:var(--brand); letter-spacing:.06em}
       .status-fail{background:var(--danger-soft); color:var(--ink)}
       .status-fail strong{color:var(--danger)}
@@ -236,7 +237,7 @@
             <div class="ask-box" id="ask-box">
               <h2 class="q-title" style="font-size:1.15rem">想進一步談談嗎？</h2>
               <p class="q-hint">選好之後，您的答案會跟著這個選擇一起送出。</p>
-              <div class="nav-row" style="margin-top:14px">
+              <div class="nav-row" style="margin-top:16px">
                 <button type="button" class="btn btn-accent" id="btn-yes">想往下談</button>
                 <button type="button" class="btn btn-ghost" id="btn-no" style="flex:1">先不用</button>
               </div>

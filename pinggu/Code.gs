@@ -22,6 +22,16 @@ var MAX_BODY_CHARS = 20000;
 var CASE_COUNTER_KEY = 'CASE_COUNTER';
 var CASE_START = 100000; // 第一個案號是 100000，之後遞增，6 位數字。
 var ADMIN_TOKEN_MIN = 16;
+// 後台登入防亂試：Apps Script 拿不到對方 IP，只能全站一起算。
+//   10 分鐘內輸錯 20 次 → 後台鎖 15 分鐘，這段時間連對的金鑰也不收（不然亂試的人還是能一直試）。
+//   代價：有人故意一直猜錯，你和 Max 也會被鎖在外面 15 分鐘。急著用的話，
+//   在 Apps Script 編輯器上方的函式選單選 unlockAdmin，按「執行」就會馬上解鎖。
+//   正常打錯幾次不會碰到上限。問卷送出、查詢頁不受影響。
+var ADMIN_FAIL_MAX = 20;
+var ADMIN_FAIL_WINDOW_SECONDS = 600;
+var ADMIN_LOCK_SECONDS = 900;
+var ADMIN_FAIL_KEY = 'ADM_FAIL';
+var ADMIN_LOCK_KEY = 'ADM_LOCK';
 // 查詢頁網址：LINE 自動回覆的訊息裡會附上。網站搬家時這裡要一起改。
 var QUERY_URL = 'https://aihong-lab.github.io/maxhouseindex2/pinggu/query.html';
 // 頻率限制（用 CacheService 計數，不是精確值，擋的是大量亂試）。
@@ -594,7 +604,16 @@ function pushLine_(userId, text) {
 function handleAdmin_(d) {
   var adminToken = props_().getProperty('ADMIN_TOKEN') || '';
   if (adminToken.length < ADMIN_TOKEN_MIN) return reply_({ ok: false, error: 'admin_token_not_set' });
+  var cache = CacheService.getScriptCache();
+  if (cache.get(ADMIN_LOCK_KEY)) return reply_({ ok: false, error: 'admin_locked' });
   if (typeof d.adminToken !== 'string' || d.adminToken !== adminToken) {
+    var fails = bump_(ADMIN_FAIL_KEY, ADMIN_FAIL_WINDOW_SECONDS);
+    if (fails >= ADMIN_FAIL_MAX) {
+      cache.put(ADMIN_LOCK_KEY, '1', ADMIN_LOCK_SECONDS);
+      cache.remove(ADMIN_FAIL_KEY);
+      console.warn('後台輸錯金鑰太多次，已鎖 ' + ADMIN_LOCK_SECONDS + ' 秒');
+      return reply_({ ok: false, error: 'admin_locked' });
+    }
     return reply_({ ok: false, error: 'bad_admin_token' });
   }
   if (d.action === 'admin_list') return adminList_(d);
@@ -802,6 +821,14 @@ function installPurgeTrigger() {
   }
   ScriptApp.newTrigger('purgeOldRows').timeBased().onMonthDay(1).atHour(3).create();
   console.log('已設定：每月 1 號凌晨執行 purgeOldRows');
+}
+
+// 後台被鎖住時手動解鎖：在 Apps Script 編輯器上方的函式選單選 unlockAdmin，再按「執行」。
+function unlockAdmin() {
+  var cache = CacheService.getScriptCache();
+  cache.remove(ADMIN_LOCK_KEY);
+  cache.remove(ADMIN_FAIL_KEY);
+  Logger.log('後台已解鎖。');
 }
 
 // 手動測試用：在 Apps Script 編輯器上方的函式選單選 testWrite，再按「執行」。
