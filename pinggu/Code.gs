@@ -87,6 +87,8 @@ var QUOTE_HEADERS = ['案號', '報價金額', '報價備註', '照片張數', '
 var PAYER_OPTIONS = ['自費自住', '自費出租', '包租翁出資', '還沒談到'];
 // 預約時段：暫定，等 Max 給辦公室可以約的時間再換。key 是星期幾（0 週日、1 週一…6 週六），值是開始時間。
 var BOOKING_TENTATIVE = true;
+// 線上預約開關：Max 給辦公室時段、換掉上面的暫定時段後，才改成 true。關著時預約頁只會顯示「還沒開放」。
+var BOOKING_OPEN = false;
 var BOOKING_WEEKLY = { 1: ['14:00', '19:00'], 2: ['14:00', '19:00'], 3: ['14:00', '19:00'], 4: ['14:00', '19:00'], 5: ['14:00'], 6: ['10:00', '14:00'] };
 var BOOKING_DAYS_AHEAD = 14;     // 開放未來幾天
 var BOOKING_MIN_HOURS = 24;      // 至少提前幾小時
@@ -1042,7 +1044,7 @@ function freeSlots_(nowMs, bookings) {
 // ----- 預約諮詢（公開）-----
 // 案號和電話都要對，查錯次數跟查詢頁共用同一套限制。回給屋主的只有時段，不會看到別人的資料。
 function handleBooking_(d) {
-  if (!toolsOn_()) return reply_({ ok: false, error: 'not_open' });
+  if (!toolsOn_() || !BOOKING_OPEN) return reply_({ ok: false, error: 'not_open' });
   var q = queryCase_(d.caseNo, d.phone);
   if (q.locked) return reply_({ ok: false, error: 'too_many' });
   if (!q.found) return reply_({ ok: false, error: 'not_found' });
